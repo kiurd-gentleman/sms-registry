@@ -1,7 +1,7 @@
 // Demo sign-in details: used by the seed to set passwords and by the sign-in pages' hint panel,
 // so the two can never disagree. The hint only appears when DEMO_MODE="true".
 
-export const DEMO_PASSWORDS = { staff: "registry-demo-2026", student: "password" } as const;
+export const DEMO_PASSWORDS = { staff: "password", student: "password" } as const;
 
 export const demoMode = () => process.env.DEMO_MODE === "true";
 

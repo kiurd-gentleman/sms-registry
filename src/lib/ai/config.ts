@@ -1,4 +1,4 @@
-// Agentic UI settings (D-082, D-087). The app works without an API key: the panel opens, history and
+// Agentic UI settings (D-082, D-087). The app works without an AI connection: the panel opens, history and
 // decisions still work, only asking new questions is switched off.
 export const aiConfig = {
   model: process.env.AI_MODEL ?? "claude-opus-5-5",
@@ -14,10 +14,4 @@ export const aiConfig = {
   runsPerHour: 30,
 };
 
-export type AiStatus = { enabled: true; model: string } | { enabled: false; why: string };
-
-export function aiStatus(): AiStatus {
-  if (process.env.AI_ENABLED === "false") return { enabled: false, why: "Switched off by the administrator (AI_ENABLED=false)." };
-  if (!process.env.ANTHROPIC_API_KEY) return { enabled: false, why: "No AI key is set up on the server (ANTHROPIC_API_KEY)." };
-  return { enabled: true, model: aiConfig.model };
-}
+// Whether asking is on, and through which connection (API key or Claude Code): see server/ai/connection.ts (D-093).

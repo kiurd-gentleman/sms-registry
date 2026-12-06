@@ -5,7 +5,8 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { approveProposal, rejectProposal, storeProposal } from "@/server/ai/proposals";
 import { SPECIALISTS, toModelJson } from "@/server/ai/agents";
-import { aiStatus } from "@/lib/ai/config";
+import { aiStatus, connectionView, getConnection, updateConnection } from "@/server/ai/connection";
+import { promptFor, questionSchema } from "@/server/ai/orchestrator";
 import { todayISO } from "@/lib/config";
 import { studentBalance } from "@/server/fees";
 
@@ -114,11 +115,83 @@ describe("plumbing", () => {
     assert.ok(s.length < 13_000 && s.endsWith("narrower question]"));
   });
 
-  test("asking is off without a key, and says why", () => {
+  test("asking is off without a key, and says why", async () => {
     const saved = process.env.ANTHROPIC_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
-    const st = aiStatus();
-    assert.equal(st.enabled, false);
-    if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+    const row = await prisma.appSetting.findUnique({ where: { key: "ai" } });
+    await prisma.appSetting.deleteMany({ where: { key: "ai" } });
+    try {
+      const st = await aiStatus();
+      assert.equal(st.enabled, false);
+      assert.equal(st.mode, "api"); // no setting yet = API key, as before D-093
+      if (!st.enabled) assert.match(st.why, /API key/);
+    } finally {
+      if (row) await prisma.appSetting.create({ data: { key: row.key, value: row.value as object, updatedById: row.updatedById } });
+      if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
+    }
+  });
+});
+
+describe("AI connection settings (D-093)", () => {
+  let staffId: string;
+  let row: Awaited<ReturnType<typeof prisma.appSetting.findUnique>>;
+  before(async () => {
+    staffId = (await prisma.staffUser.findFirstOrThrow()).id;
+    row = await prisma.appSetting.findUnique({ where: { key: "ai" } });
+    await prisma.appSetting.deleteMany({ where: { key: "ai" } });
+  });
+  after(async () => {
+    await prisma.appSetting.deleteMany({ where: { key: "ai" } });
+    if (row) await prisma.appSetting.create({ data: { key: row.key, value: row.value as object, updatedById: row.updatedById } });
+    // audit_logs is append-only (DB trigger), so the test rows stay, like every other audit entry.
+  });
+
+  test("a saved API key is encrypted at rest, used, and never shown", async () => {
+    const key = "sk-ant-test-0000000000000000000000000000-WXYZ";
+    const view = await updateConnection({ action: "saveKey", apiKey: key }, staffId);
+    assert.equal(view.keySource, "app");
+    assert.equal(view.keyLast4, "WXYZ");
+    assert.ok(!JSON.stringify(view).includes(key));
+    const stored = JSON.stringify((await prisma.appSetting.findUniqueOrThrow({ where: { key: "ai" } })).value);
+    assert.ok(!stored.includes(key) && !stored.includes("0000000000"), "key must not be stored in plain text");
+    assert.equal((await getConnection()).apiKey, key);
+    const audits = await prisma.auditLog.findMany({ where: { entityType: "app_setting", action: "ai.api_key_saved", actorId: staffId } });
+    assert.ok(audits.length > 0 && audits.every((a) => !JSON.stringify(a.after).includes(key)));
+  });
+
+  test("switching the active connection is saved and audited", async () => {
+    await updateConnection({ action: "mode", mode: "claude_code" }, staffId);
+    assert.equal((await connectionView()).mode, "claude_code");
+    assert.equal((await aiStatus()).mode, "claude_code");
+    await updateConnection({ action: "mode", mode: "api" }, staffId);
+    assert.equal((await connectionView()).mode, "api");
+    const a = await prisma.auditLog.findFirst({ where: { action: "ai.connection_mode_changed", actorId: staffId }, orderBy: { occurredAt: "desc" } });
+    assert.deepEqual(a?.after, { from: "claude_code", to: "api" });
+  });
+
+  test("removing the saved key keeps the chosen mode", async () => {
+    await updateConnection({ action: "mode", mode: "claude_code" }, staffId);
+    const v = await updateConnection({ action: "removeKey" }, staffId);
+    assert.equal(v.mode, "claude_code");
+    assert.notEqual(v.keySource, "app");
+  });
+});
+
+describe("follow-up questions (D-094)", () => {
+  test("only the typed question is stored; the earlier task is linked and given to the agents", async () => {
+    const staff = await prisma.staffUser.findFirstOrThrow();
+    const parent = await prisma.aiRun.create({ data: { staffId: staff.id, question: "give me total student", status: "DONE", answer: "There are 11 students." } });
+    const child = await prisma.aiRun.create({ data: { staffId: staff.id, question: "give me the list", followUpOfId: parent.id, status: "DONE" } });
+    try {
+      assert.equal(child.question, "give me the list");
+      const p = promptFor(child.question, parent);
+      assert.match(p, /earlier question was: "give me total student"/);
+      assert.match(p, /There are 11 students\./);
+      assert.match(p, /follow-up question now: give me the list$/);
+      assert.equal(promptFor("plain question"), "plain question");
+      assert.equal(questionSchema.safeParse({ question: "give me the list", followUpOf: "not-a-uuid" }).success, false);
+    } finally {
+      await prisma.aiRun.deleteMany({ where: { id: { in: [child.id, parent.id] } } });
+    }
   });
 });

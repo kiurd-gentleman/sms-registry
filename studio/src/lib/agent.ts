@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { REPO_DIR, guardrails, testDatabaseUrl } from "./config";
+import { agentEnv } from "./connection";
 import { existingMigrations } from "./git";
 import { ROLE_TOOLS, decide, relInside, type Role } from "./guard";
 import { addEvent, type Build } from "./store";
@@ -47,7 +48,7 @@ export async function runAgent(b: Build, role: Role, prompt: string, opts: { sig
       maxBudgetUsd: Math.max(0.2, opts.budgetUsd),
       abortController: abort,
       systemPrompt: { type: "preset", preset: "claude_code", append: projectRules() },
-      env: { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: "sms-dev-studio/0.1" } as Record<string, string>,
+      env: agentEnv(b.worktree), // API key or Claude Code sign-in, as chosen in Settings (D-096)
       canUseTool: async (tool, input) => {
         const d = decide(role, tool, input, { worktree: b.worktree, g, existingMigrations: migrations, testDb: !!testDatabaseUrl(), allowMigration: b.allowMigration });
         if (d.allow) return { behavior: "allow", updatedInput: input };

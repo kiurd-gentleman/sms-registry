@@ -4,7 +4,7 @@ import { guardrails, worktreesDir } from "./config";
 import { runAgent } from "./agent";
 import { checksPass, runChecks } from "./checks";
 import { changes, commitAll, createWorktree, removeWorktree, repoState, squashMerge } from "./git";
-import { addEvent, createBuild, getBuild, isActive, listBuilds, saveBuild, slugify, updateBuild, type Build } from "./store";
+import { addEvent, createBuild, getBuild, isActive, listBuilds, saveBuild, slugify, updateBuild, workMinutes, type Build } from "./store";
 
 // Moves a build through Plan → (you approve) → Code → Test (+ fix) → Docs → Review → (you merge).
 // Runs inside the Studio server process; one AbortController per running build.
@@ -24,7 +24,8 @@ function halt(signal: AbortSignal) {
 
 function spent(b: Build) {
   const l = guardrails().limits;
-  const minutes = b.startedAt ? (Date.now() - Date.parse(b.startedAt)) / 60_000 : 0;
+  // Only time agents spend working counts (D-095); waiting for your approval or review doesn't.
+  const minutes = workMinutes(getBuild(b.id) ?? b, true);
   return { minutes, overTime: minutes > l.minutes, overCost: b.costUsd >= l.costUsd, budgetLeft: Math.max(0, l.costUsd - b.costUsd) };
 }
 
@@ -32,14 +33,19 @@ function launch(id: string, work: (b: Build, signal: AbortSignal) => Promise<voi
   if (runs.has(id)) throw new Error("This build is already running.");
   const ac = new AbortController();
   runs.set(id, ac);
-  const b = getBuild(id)!;
+  const started = Date.now();
+  const b = updateBuild(id, { runStartedAt: new Date(started).toISOString() });
   work(b, ac.signal)
     .catch((e) => {
       if (ac.signal.aborted) return;
       addEvent(id, { agent: "studio", kind: "error", text: "The build stopped with an error.", meta: e instanceof Error ? e.message : String(e) });
       updateBuild(id, { status: "failed", error: e instanceof Error ? e.message : String(e) });
     })
-    .finally(() => runs.delete(id));
+    .finally(() => {
+      runs.delete(id);
+      // Bank this run's working time; time until the next run (you deciding) is not counted.
+      updateBuild(id, (cur) => ({ workMs: (cur.workMs ?? 0) + (Date.now() - started), runStartedAt: undefined }));
+    });
 }
 
 export type NewBuild = { title: string; description: string; areas: string[]; doneWhen: string[]; allowMigration: boolean; includeUi: boolean };
@@ -193,8 +199,20 @@ export function requestChanges(id: string, text: string) {
   const b = getBuild(id);
   if (!b || !["review", "stopped", "failed"].includes(b.status)) throw new Error("Changes can be asked for once the build is in review.");
   addEvent(id, { agent: "you", kind: "info", text: "Asked for changes", meta: text.trim() });
-  saveBuild(b, { fixAttempts: 0, startedAt: new Date().toISOString() });
+  // A change request gets a fresh time allowance, as before.
+  saveBuild(b, { fixAttempts: 0, workMs: 0 });
   launch(id, async (build, signal) => { await codePhase(build, signal, text.trim()); });
+}
+
+/** Re-run the checks of a build in review, with no agent and no extra fix attempt (D-097). Pass → Docs → Review. */
+export function recheck(id: string) {
+  const b = getBuild(id);
+  if (!b || b.status !== "review") throw new Error("Checks can be re-run once the build is in review.");
+  if (runs.has(id)) throw new Error("Already running.");
+  addEvent(id, { agent: "you", kind: "info", text: "Re-ran the checks" });
+  // fixAttempts at the limit: a failure goes straight back to review instead of starting the tester agent.
+  saveBuild(b, { fixAttempts: Math.max(b.fixAttempts, guardrails().limits.fixAttempts) });
+  launch(id, async (build, signal) => { await testPhase(build, signal); });
 }
 
 /** Messages typed while agents work are handed to the next agent that starts. */
@@ -235,7 +253,7 @@ export async function merge(id: string, confirmed: boolean) {
   if (!confirmed) throw new Error("Tick “I have read the changes” first.");
   if (!checksPass(b.checks)) throw new Error("Checks are failing. Ask for changes first.");
   const r = await squashMerge(b.worktree, b.branch, b.title);
-  addEvent(id, { agent: "you", kind: "gate", text: `Merged into ${guardrails().baseBranch} as ${r.sha}`, meta: r.docs.length ? `docs updated: ${r.docs.join(", ")}` : undefined });
+  addEvent(id, { agent: "you", kind: "gate", text: `Merged into ${guardrails().baseBranch} as ${r.sha}`, meta: [r.docs.length ? `docs merged: ${r.docs.join(", ")}` : "", r.docsKept.length ? `kept main's version (conflict): ${r.docsKept.join("; ")}` : "", r.remap.length ? `decisions renumbered: ${r.remap.map(([a, b]) => `${a}→${b}`).join(", ")}` : ""].filter(Boolean).join(" · ") || undefined });
   await removeWorktree(b.worktree, b.branch);
   return saveBuild(b, { status: "merged", mergedSha: r.sha });
 }

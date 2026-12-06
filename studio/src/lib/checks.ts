@@ -1,5 +1,5 @@
-import { testDatabaseUrl } from "./config";
-import { run } from "./proc";
+import { REPO_DIR, testDatabaseUrl } from "./config";
+import { buildFolderEnv, run } from "./proc";
 import type { Check } from "./store";
 
 const tail = (s: string, n = 4000) => (s.length > n ? `…${s.slice(-n)}` : s);
@@ -31,7 +31,7 @@ export async function runChecks(worktree: string, signal?: AbortSignal, onStep?:
       continue;
     }
     onStep?.(name);
-    const r = await run("npm", args, { cwd: worktree, shell: true, timeoutMs: 15 * 60_000, signal });
+    const r = await run("npm", args, { cwd: worktree, shell: true, timeoutMs: 15 * 60_000, signal, env: buildFolderEnv(worktree, REPO_DIR) });
     out.push({ name, ok: r.code === 0, summary: r.timedOut ? "timed out" : summarize(name, r.code, r.out), output: tail(r.out), ms: r.ms });
   }
   return out;

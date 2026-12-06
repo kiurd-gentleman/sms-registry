@@ -77,7 +77,12 @@ function studentWhere(f: StudentFilters): Prisma.StudentWhereInput {
   return where;
 }
 
-const listInclude = { programme: { select: { code: true, name: true } }, academicYear: { select: { label: true } } } as const;
+const listInclude = {
+  programme: { select: { code: true, name: true } },
+  academicYear: { select: { label: true } },
+  // D-098: lets each row know up front whether Delete is possible; the server re-checks on delete.
+  _count: { select: { payments: true, submissions: true, grades: true } },
+} as const;
 
 /** Unpaged (API, capped at 500). */
 export async function listStudents(f: StudentFilters) {
@@ -186,6 +191,54 @@ export async function changeStatus(id: string, input: z.infer<typeof changeStatu
       reason: input.reason, before: { status: s.status }, after: { status: input.status, futureInstallmentsCancelled: cancelled },
     });
     return { student: updated, cancelledInstallments: cancelled };
+  });
+}
+
+export type StudentHistoryCounts = { payments: number; submissions: number; grades: number };
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Why a student can't be deleted (D-098), in plain words, or null if nothing blocks it. Payments, submissions and
+ * grades are finance/academic history and are never cascaded away (FKs are Restrict); such a student is Withdrawn instead.
+ */
+export function studentDeleteBlockers(c: StudentHistoryCounts): string | null {
+  const parts = [
+    c.payments > 0 && plural(c.payments, "payment", "payments"),
+    c.submissions > 0 && plural(c.submissions, "submission", "submissions"),
+    c.grades > 0 && plural(c.grades, "grade", "grades"),
+  ].filter((p): p is string => !!p);
+  if (parts.length === 0) return null;
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  const total = c.payments + c.submissions + c.grades;
+  return `${list} ${total === 1 ? "belongs" : "belong"} to them`;
+}
+
+/**
+ * Delete a student with no history (D-098). The row is locked and the history re-counted inside the transaction, so a
+ * payment recorded at the same moment can't slip past the check. Their (unpaid) fee charges go with them; installments
+ * cascade. The student-number sequence is not rolled back.
+ */
+export async function deleteStudent(id: string, actorId: string) {
+  if (!z.uuid().safeParse(id).success) throw notFound("Student");
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM students WHERE id = ${id}::uuid FOR UPDATE`;
+    if (locked.length === 0) throw notFound("Student");
+    const s = await tx.student.findUniqueOrThrow({
+      where: { id },
+      include: { programme: { select: { code: true } }, _count: { select: { payments: true, submissions: true, grades: true } } },
+    });
+    const blocker = studentDeleteBlockers(s._count);
+    if (blocker) {
+      throw new AppError(409, "IN_USE", `Can't delete ${s.fullName}: ${blocker}. Withdraw them instead.`, undefined, s._count);
+    }
+    const fees = await tx.feeAssignment.deleteMany({ where: { studentId: id } });
+    await tx.student.delete({ where: { id } });
+    await audit(tx, {
+      actorType: "STAFF", actorId, entityType: "Student", entityId: id, action: "student.deleted",
+      before: { studentNumber: s.studentNumber, fullName: s.fullName, email: s.email, programme: s.programme.code, status: s.status, feeChargesRemoved: fees.count },
+    });
+    return { deleted: true };
   });
 }
 

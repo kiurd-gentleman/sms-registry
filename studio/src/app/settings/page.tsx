@@ -1,5 +1,7 @@
 import { Card, Page } from "@/components/ui";
-import { REPO_DIR, aiStatus, docsDir, guardrails, testDatabaseUrl, worktreesDir } from "@/lib/config";
+import { REPO_DIR, docsDir, guardrails, testDatabaseUrl, worktreesDir } from "@/lib/config";
+import { aiStatus, connectionView } from "@/lib/connection";
+import { ConnectionSettings } from "@/components/connection";
 
 export const metadata = { title: "Settings & guardrails" };
 
@@ -8,6 +10,8 @@ const mask = (url: string) => url.replace(/\/\/([^:@/]+):([^@/]+)@/, "//$1:•�
 function Globs({ items, tone }: { items: string[]; tone: "ok" | "bad" }) {
   return <ul className="flex flex-wrap gap-1.5">{items.map((g) => <li key={g} className={`rounded-md px-2 py-0.5 font-mono text-xs ${tone === "ok" ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>{g}</li>)}</ul>;
 }
+
+export const dynamic = "force-dynamic";
 
 export default function Settings() {
   const g = guardrails();
@@ -33,7 +37,9 @@ export default function Settings() {
           )}
           <p className="mt-2 text-xs text-muted">Builds never get the real DATABASE_URL.</p>
         </Card>
-        <Card title="Claude access"><p className="text-[13px] text-muted">{ai.how}</p></Card>
+        <Card title="Connection" className="lg:col-span-2" right={<span className={`text-xs font-medium ${ai.ready ? "text-ok" : "text-warn"}`}>● {ai.how}</span>}>
+          <ConnectionSettings initial={connectionView()} />
+        </Card>
         <Card title="Agents may edit" className="lg:col-span-2">
           <div className="flex flex-col gap-3"><Globs items={g.edit.allow} tone="ok" /><div className="text-xs text-muted">Never, even if allowed above:</div><Globs items={g.edit.block} tone="bad" /></div>
           <p className="mt-3 text-xs text-muted">Already-applied migrations are always read-only. The docs agent may only edit <span className="font-mono">.studio/docs/</span> and README.</p>

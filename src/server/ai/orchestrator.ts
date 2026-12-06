@@ -1,8 +1,8 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { aiConfig, aiStatus } from "@/lib/ai/config";
+import { aiConfig } from "@/lib/ai/config";
+import { aiStatus, getConnection } from "./connection";
+import { agentTool, engineFor } from "./engine";
 import { AppError } from "@/lib/errors";
 import { appConfig, todayISO } from "@/lib/config";
 import { SPECIALISTS, type SpecialistId, type StepLogger } from "./agents";
@@ -11,15 +11,22 @@ import { SPECIALISTS, type SpecialistId, type StepLogger } from "./agents";
 // jobs to specialists and writes the final answer. Specialists return short findings, which keeps the
 // coordinator's context small. Every step is written to ai_steps so the Task page can show progress.
 
-export const questionSchema = z.object({ question: z.string().trim().min(5, "Ask a full question.").max(2000) });
+export const questionSchema = z.object({
+  question: z.string().trim().min(5, "Ask a full question.").max(2000),
+  /** The task this follows up (D-094). Only the typed question is stored; context is added server-side. */
+  followUpOf: z.uuid().optional(),
+});
 
 /** Create the run row (rate-limited). The caller schedules executeRun() after the response is sent. */
 export async function startRun(staffId: string, input: z.infer<typeof questionSchema>) {
-  const s = aiStatus();
+  const s = await aiStatus();
   if (!s.enabled) throw new AppError(503, "AI_DISABLED", `Asking the agents is switched off: ${s.why}`);
   const recent = await prisma.aiRun.count({ where: { staffId, createdAt: { gt: new Date(Date.now() - 3600_000) } } });
   if (recent >= aiConfig.runsPerHour) throw new AppError(429, "RATE_LIMITED", `You've asked ${recent} questions in the last hour. Please wait a little.`);
-  return prisma.aiRun.create({ data: { staffId, question: input.question } });
+  if (input.followUpOf && !(await prisma.aiRun.findUnique({ where: { id: input.followUpOf }, select: { id: true } }))) {
+    throw new AppError(404, "NOT_FOUND", "The earlier task no longer exists.");
+  }
+  return prisma.aiRun.create({ data: { staffId, question: input.question, followUpOfId: input.followUpOf ?? null } });
 }
 
 const style = `Write for university registry staff who are not technical. Plain British English, short sentences, no jargon
@@ -48,10 +55,20 @@ If any change was suggested, end with one line saying it is waiting for their de
 If the question is outside the registry, or would need something the agents can't do (delete records, change
 marks or prices, see passwords), say so plainly. ${style}`;
 
-type Usage = { input: number; output: number };
+/** What the coordinator reads: the question, plus the earlier question and answer for a follow-up (D-094). */
+export function promptFor(question: string, earlier?: { question: string; answer: string | null } | null) {
+  if (!earlier) return question;
+  return `This is a follow-up. The staff member's earlier question was: "${earlier.question}"
+${earlier.answer ? `Your earlier answer was:
+<earlier_answer>
+${earlier.answer.slice(0, 4000)}
+</earlier_answer>
+` : ""}
+Their follow-up question now: ${question}`;
+}
 
 export async function executeRun(runId: string) {
-  const run = await prisma.aiRun.findUnique({ where: { id: runId } });
+  const run = await prisma.aiRun.findUnique({ where: { id: runId }, include: { followUpOf: { select: { question: true, answer: true } } } });
   if (!run || run.status !== "RUNNING") return;
 
   let seq = 0;
@@ -59,82 +76,54 @@ export async function executeRun(runId: string) {
     seq += 1;
     await prisma.aiStep.create({ data: { runId, seq, agent, kind, text: text.slice(0, 2000) } });
   };
-  const usage: Usage = { input: 0, output: 0 };
-  const count = (m: Anthropic.Beta.Messages.BetaMessage) => {
-    usage.input += m.usage.input_tokens + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0);
-    usage.output += m.usage.output_tokens;
-  };
-  const textOf = (m: Anthropic.Beta.Messages.BetaMessage | undefined) =>
-    (m?.content ?? []).flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+  const usage = { input: 0, output: 0 };
+  const add = (u: { input: number; output: number }) => { usage.input += u.input; usage.output += u.output; };
 
-  const client = new Anthropic();
+  // The connection active right now (D-093): API key or this computer's Claude Code sign-in.
+  const conn = await getConnection();
+  const engine = engineFor(conn.mode, conn.apiKey);
   let handoffs = 0;
 
   const runSpecialist = async (id: SpecialistId, task: string) => {
     await log("coordinator", "handoff", `Asked the ${SPECIALISTS[id].name} agent: ${task}`);
-    const runner = client.beta.messages.toolRunner({
-      model: aiConfig.model,
-      max_tokens: 8000,
-      max_iterations: aiConfig.maxSpecialistTurns,
-      output_config: { effort: "low" },
-      system: specialistPrompt(id),
-      tools: SPECIALISTS[id].tools({ runId, log }),
-      messages: [{ role: "user", content: task }],
-    });
-    let last: Anthropic.Beta.Messages.BetaMessage | undefined;
-    for await (const m of runner) {
-      count(m);
-      last = m;
-    }
-    const finding = textOf(last) || "The agent finished without a summary.";
+    const r = await engine.run({ system: specialistPrompt(id), prompt: task, tools: SPECIALISTS[id].tools({ runId, log }), maxTurns: aiConfig.maxSpecialistTurns, effort: "low", maxTokens: 8000 });
+    add(r.usage);
+    const finding = r.text || "The agent finished without a summary.";
     await log(id, "finding", finding);
     return finding;
   };
 
   const handoffTools = (Object.keys(SPECIALISTS) as SpecialistId[]).map((id) =>
-    betaZodTool({
+    agentTool({
       name: `ask_${id}_agent`,
       description: `Hand a job to the ${SPECIALISTS[id].name} agent (${SPECIALISTS[id].area}). Returns its findings.`,
-      inputSchema: z.object({ task: z.string().min(5).max(2000).describe("A clear, self-contained job, including any names or facts it needs") }),
+      schema: z.object({ task: z.string().min(5).max(2000).describe("A clear, self-contained job, including any names or facts it needs") }),
       run: async ({ task }) => {
         handoffs += 1;
         if (handoffs > aiConfig.maxHandoffs) return `Limit reached: no more hand-offs for this question. Answer with what you have.`;
         try {
           return await runSpecialist(id, task);
         } catch (e) {
+          console.error("[agentic] specialist failed", runId, id, e);
           await log(id, "error", "This agent couldn't finish its part.");
-          return `The ${SPECIALISTS[id].name} agent failed: ${e instanceof Error ? e.message : "unknown error"}`;
+          return `The ${SPECIALISTS[id].name} agent failed: ${engine.friendlyError(e)}`;
         }
       },
     }),
   );
 
   try {
-    const runner = client.beta.messages.toolRunner({
-      model: aiConfig.model,
-      max_tokens: 16000,
-      max_iterations: aiConfig.maxCoordinatorTurns,
-      output_config: { effort: "medium" },
-      system: coordinatorPrompt,
-      tools: handoffTools,
-      messages: [{ role: "user", content: run.question }],
-    });
-    let last: Anthropic.Beta.Messages.BetaMessage | undefined;
-    for await (const m of runner) {
-      count(m);
-      last = m;
-    }
-    const answer = textOf(last);
-    const finishedCleanly = last?.stop_reason === "end_turn" && answer;
+    const r = await engine.run({ system: coordinatorPrompt, prompt: promptFor(run.question, run.followUpOf), tools: handoffTools, maxTurns: aiConfig.maxCoordinatorTurns, effort: "medium", maxTokens: 16000 });
+    add(r.usage);
     await prisma.aiRun.update({
       where: { id: runId },
-      data: finishedCleanly
-        ? { status: "DONE", answer, finishedAt: new Date(), inputTokens: usage.input, outputTokens: usage.output }
-        : { status: "FAILED", answer: answer || null, error: "The question was too big to finish. Try asking about one programme or one student at a time.", finishedAt: new Date(), inputTokens: usage.input, outputTokens: usage.output },
+      data: r.finished
+        ? { status: "DONE", answer: r.text, finishedAt: new Date(), inputTokens: usage.input, outputTokens: usage.output }
+        : { status: "FAILED", answer: r.text || null, error: "The question was too big to finish. Try asking about one programme or one student at a time.", finishedAt: new Date(), inputTokens: usage.input, outputTokens: usage.output },
     });
   } catch (e) {
     console.error("[agentic] run failed", runId, e);
-    const msg = e instanceof Anthropic.APIError ? `The AI service returned an error (${e.status ?? "network"}). Please try again.` : "Something went wrong while working on this. Please try again.";
+    const msg = engine.friendlyError(e);
     await log("coordinator", "error", msg).catch(() => {});
     await prisma.aiRun.update({ where: { id: runId }, data: { status: "FAILED", error: msg, finishedAt: new Date(), inputTokens: usage.input, outputTokens: usage.output } });
   }

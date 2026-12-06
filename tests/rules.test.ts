@@ -5,7 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { agingBucket, applyPriceInTx, feeMatchesPrice, overpaymentProblem, recordPayment, splitInstallments, studentBalance } from "@/server/fees";
 import { submissionWindow } from "@/server/assessments";
-import { createStudentSchema } from "@/server/students";
+import { createStudent, createStudentSchema, deleteStudent, studentDeleteBlockers } from "@/server/students";
 import { paymentSchema } from "@/server/fees";
 import { isRealDate } from "@/lib/validation";
 import { classify } from "@/server/results";
@@ -230,5 +230,57 @@ describe("going back to an earlier file (D-080)", () => {
     assert.ok(v1);
     await assert.rejects(prisma.$executeRaw`INSERT INTO submission_versions (id, submission_id, version_number, storage_key, original_filename, mime_type, size_bytes, sha256, submitted_at)
       VALUES (gen_random_uuid(), ${v1.submissionId}::uuid, 1, ${"dup-" + Date.now()}, 'x.pdf', 'application/pdf', 10, ${"0".repeat(64)}, now())`);
+  });
+});
+
+describe("deleting a student (D-098)", () => {
+  const none = { payments: 0, submissions: 0, grades: 0 };
+  test("no payments, submissions or grades: nothing blocks the delete", () => assert.equal(studentDeleteBlockers(none), null));
+  test("payments only", () => {
+    assert.equal(studentDeleteBlockers({ ...none, payments: 1 }), "1 payment belongs to them");
+    assert.equal(studentDeleteBlockers({ ...none, payments: 3 }), "3 payments belong to them");
+  });
+  test("grades only", () => assert.equal(studentDeleteBlockers({ ...none, grades: 1 }), "1 grade belongs to them"));
+  test("a mix lists each kind in plain words", () => {
+    assert.equal(studentDeleteBlockers({ payments: 2, submissions: 0, grades: 1 }), "2 payments and 1 grade belong to them");
+    assert.equal(studentDeleteBlockers({ payments: 1, submissions: 2, grades: 3 }), "1 payment, 2 submissions and 3 grades belong to them");
+  });
+
+  // Database tests: skipped when no database is reachable.
+  let dbUp: Promise<boolean> | undefined;
+  const hasDb = () => (dbUp ??= process.env.DATABASE_URL ? prisma.$queryRaw`SELECT 1`.then(() => true, () => false) : Promise.resolve(false));
+
+  test("a student with a payment gets 409 IN_USE and is still there", async (t) => {
+    if (!(await hasDb())) return t.skip("no test database");
+    const staff = await prisma.staffUser.findFirst();
+    const s = await prisma.student.findFirst({ where: { payments: { some: {} } } });
+    assert.ok(staff && s, "run npm run db:seed first");
+    await assert.rejects(deleteStudent(s.id, staff.id), (e: { status?: number; code?: string; message?: string }) =>
+      e.status === 409 && e.code === "IN_USE" && /Withdraw them instead/.test(e.message ?? ""));
+    assert.ok(await prisma.student.findUnique({ where: { id: s.id } }), "student is still there");
+  });
+
+  test("a new student with only an unpaid fee is deleted with their fee and installments, and it is audited", async (t) => {
+    if (!(await hasDb())) return t.skip("no test database");
+    const staff = await prisma.staffUser.findFirst();
+    const price = await prisma.programmeFee.findFirst();
+    assert.ok(staff && price, "run npm run db:seed first");
+    const { student, feeAssigned } = await createStudent(
+      { fullName: "Delete Test", email: `delete-test-${Date.now()}@example.com`, dateOfBirth: "2000-05-05", programmeId: price.programmeId, academicYearId: price.academicYearId, yearOfStudy: 1, status: "ENROLLED" },
+      staff.id,
+    );
+    assert.equal(feeAssigned, true);
+    const feeIds = (await prisma.feeAssignment.findMany({ where: { studentId: student.id }, select: { id: true } })).map((f) => f.id);
+    assert.ok(feeIds.length > 0);
+    assert.ok((await prisma.installment.count({ where: { feeAssignmentId: { in: feeIds } } })) > 0);
+
+    assert.deepEqual(await deleteStudent(student.id, staff.id), { deleted: true });
+
+    assert.equal(await prisma.student.findUnique({ where: { id: student.id } }), null);
+    assert.equal(await prisma.feeAssignment.count({ where: { id: { in: feeIds } } }), 0);
+    assert.equal(await prisma.installment.count({ where: { feeAssignmentId: { in: feeIds } } }), 0);
+    const log = await prisma.auditLog.findFirst({ where: { entityType: "Student", entityId: student.id, action: "student.deleted" } });
+    assert.ok(log, "an audit row is written");
+    assert.equal(log.actorId, staff.id);
   });
 });

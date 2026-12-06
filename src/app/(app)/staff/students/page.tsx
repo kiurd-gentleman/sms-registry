@@ -10,6 +10,7 @@ import { Pagination } from "@/components/pagination";
 import { pageParam } from "@/lib/pagination";
 import { listStudentsPage, referenceData } from "@/server/students";
 import { EnrolStudent } from "./enrol-student";
+import { StudentRowActions } from "./student-row-actions";
 
 const inputCls = "h-8 rounded-lg border border-input bg-background px-2.5 text-sm";
 
@@ -62,8 +63,9 @@ export default async function StudentsPage(props: PageProps<"/staff/students">) 
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="hidden lg:table-cell">Student ID</TableHead><TableHead>Name</TableHead><TableHead className="hidden sm:table-cell">Programme</TableHead>
+                  <TableHead className="hidden xl:table-cell">Student ID</TableHead><TableHead>Name</TableHead><TableHead className="hidden sm:table-cell">Programme</TableHead>
                   <TableHead className="hidden md:table-cell">Year</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Balance</TableHead>
+                  <TableHead className="whitespace-nowrap border-l text-center">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -71,13 +73,20 @@ export default async function StudentsPage(props: PageProps<"/staff/students">) 
                   const bal = balances.get(s.id);
                   return (
                     <TableRow key={s.id}>
-                      <TableCell className="hidden lg:table-cell font-medium tabular-nums text-xs">{s.studentNumber}</TableCell>
-                      <TableCell><Link href={`/staff/students/${s.id}`} className="font-medium hover:underline">{s.fullName}</Link><div className="text-xs text-muted-foreground"><span className="tabular-nums lg:hidden">{s.studentNumber} · </span><span className="sm:hidden">{s.programme.code} · </span><span className="break-all">{s.email}</span></div></TableCell>
+                      <TableCell className="hidden xl:table-cell whitespace-nowrap font-medium tabular-nums text-xs">{s.studentNumber}</TableCell>
+                      <TableCell><Link href={`/staff/students/${s.id}`} className="block max-w-48 truncate 2xl:max-w-80 font-medium hover:underline" title={s.fullName}>{s.fullName}</Link><div className="max-w-48 truncate 2xl:max-w-80 text-xs text-muted-foreground" title={s.email}><span className="tabular-nums xl:hidden">{s.studentNumber} · </span><span className="sm:hidden">{s.programme.code} · </span><span>{s.email}</span></div></TableCell>
                       <TableCell className="hidden sm:table-cell">{s.programme.code}</TableCell>
-                      <TableCell className="hidden md:table-cell">{s.academicYear.label} · Y{s.yearOfStudy}</TableCell>
+                      <TableCell className="hidden md:table-cell whitespace-nowrap">{s.academicYear.label} · Y{s.yearOfStudy}</TableCell>
                       <TableCell><StatusBadge status={s.status} /></TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className="whitespace-nowrap text-right tabular-nums">
                         {bal === undefined ? "–" : bal.isNegative() ? <span className="text-emerald-700 dark:text-emerald-400">{formatMoney(bal.abs())} credit</span> : formatMoney(bal)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap border-l">
+                        <StudentRowActions
+                          student={{ id: s.id, fullName: s.fullName, email: s.email, dateOfBirth: s.dateOfBirth.toISOString().slice(0, 10), yearOfStudy: s.yearOfStudy }}
+                          studentNumber={s.studentNumber}
+                          counts={s._count}
+                        />
                       </TableCell>
                     </TableRow>
                   );

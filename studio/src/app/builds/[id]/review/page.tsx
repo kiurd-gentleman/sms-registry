@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ActionButton, MergeBox, TextAction } from "@/components/actions";
 import { Card, CheckList, Page, StatusPill } from "@/components/ui";
 import { changes, docChanges, fileDiff, type FileChange } from "@/lib/git";
@@ -33,6 +33,8 @@ export default async function Review(p: PageProps<"/builds/[id]/review">) {
   const sp = await p.searchParams;
   const b = getBuild(id);
   if (!b) notFound();
+  // While agents work (e.g. right after "Ask for changes"), the live steps are on the build page, not here (D-101).
+  if (["planning", "awaiting_plan", "coding", "testing", "documenting"].includes(b.status)) redirect(`/builds/${b.id}`);
   const has = !!b.baseSha && fs.existsSync(b.worktree);
   const files = has ? await changes(b.worktree, b.baseSha!).catch(() => []) : [];
   const pick = typeof sp.file === "string" && files.some((f) => f.path === sp.file) ? sp.file : files[0]?.path;

@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 /** The big "What do you need?" box. Sends the question, then opens the new task. */
-export function AskBox({ enabled, disabledWhy, examples = [], prefix, placeholder, compact }: {
-  enabled: boolean; disabledWhy?: string; examples?: { area: string; q: string }[]; prefix?: string; placeholder?: string; compact?: boolean;
+export function AskBox({ enabled, disabledWhy, examples = [], followUpOf, placeholder, compact }: {
+  enabled: boolean; disabledWhy?: string; examples?: { area: string; q: string }[]; /** task id this follows up (D-094) */ followUpOf?: string; placeholder?: string; compact?: boolean;
 }) {
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -18,7 +18,7 @@ export function AskBox({ enabled, disabledWhy, examples = [], prefix, placeholde
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/ai/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: prefix ? `${prefix}\n\n${question}` : question }) });
+      const res = await fetch("/api/ai/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question, followUpOf }) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error?.fields?.question ?? body.error?.message ?? "Couldn't send your question.");
       router.push(`/staff/ai/tasks/${body.id}`);

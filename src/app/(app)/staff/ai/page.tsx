@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/session";
-import { aiStatus } from "@/lib/ai/config";
+import { aiStatus } from "@/server/ai/connection";
 import { homeStats, listDecisions, listTasks } from "@/server/ai/queries";
 import { AskBox } from "@/components/agentic/ask-box";
 import { AgentChip, Page, StatusDot, TopBar, card, timeOf } from "@/components/agentic/bits";
@@ -30,7 +30,7 @@ function greeting() {
 
 export default async function AgenticHome() {
   const staff = await requireStaff();
-  const status = aiStatus();
+  const status = await aiStatus();
   const [stats, waiting, tasks] = await Promise.all([homeStats(staff.id), listDecisions("waiting"), listTasks(staff.id, { take: 8 })]);
   const working = tasks.filter((t) => t.state === "working");
   const recent = tasks.filter((t) => t.state !== "working").slice(0, 5);

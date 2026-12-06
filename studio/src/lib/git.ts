@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { REPO_DIR, docsDir, guardrails, testDatabaseUrl } from "./config";
+import { DATA_DIR, REPO_DIR, docsDir, guardrails, testDatabaseUrl } from "./config";
 import { git, run } from "./proc";
 
 // All git work is done by Studio itself, never by an agent (agents can't commit, merge or push).
@@ -105,6 +105,21 @@ export async function squashMerge(worktree: string, branch: string, title: strin
   if (!st.onBase) throw new Error(`The main checkout is on ${st.branch}, not ${st.baseBranch}. Switch back first.`);
   if (st.dirty) throw new Error(`The main checkout has ${st.dirty} uncommitted change(s). Commit or stash them first, so the merge can't mix with your own work.`);
   await commitAll(worktree, `${title}: final`);
+  // New decision ids the build wrote may already be taken in the real docs (work done in main meanwhile): renumber them
+  // in the branch (docs + code comments) before merging, so ids stay unique and code still points at the right row.
+  const remap = decisionRemap(worktree);
+  if (remap.size) {
+    const files = (await git(worktree, "diff", "--name-only", `${g0()}...${branch}`)).split("\n").filter(Boolean).map((f) => path.join(worktree, f));
+    const docs = fs.readdirSync(path.join(worktree, ".studio", "docs")).map((f) => path.join(worktree, ".studio", "docs", f));
+    for (const f of [...files, ...docs]) {
+      if (!fs.existsSync(f) || !/\.(md|ts|tsx|sql|prisma|json|css)$/.test(f)) continue;
+      const before = fs.readFileSync(f, "utf8");
+      let after = before;
+      for (const [from, to] of remap) after = after.replace(new RegExp(`\\b${from}\\b`, "g"), to);
+      if (after !== before) fs.writeFileSync(f, after);
+    }
+    await commitAll(worktree, `${title}: renumber decisions (${[...remap].map(([a, b]) => `${a}→${b}`).join(", ")})`);
+  }
   const leaked = (await git(worktree, "diff", "--name-only", `${g0()}...${branch}`)).split("\n").filter((f) => /^(\.studio\/|\.env($|\.(?!example$)))/.test(f));
   if (leaked.length) throw new Error(`Refusing to merge: the branch contains files that must stay out of main (${leaked.slice(0, 5).join(", ")}).`);
   const m = await run("git", ["merge", "--squash", branch], { cwd: REPO_DIR });
@@ -114,13 +129,57 @@ export async function squashMerge(worktree: string, branch: string, title: strin
     throw new Error(`Merge conflict, nothing was changed: ${m.out.slice(0, 400)}`);
   }
   await git(REPO_DIR, "commit", "-q", "-m", `${title}\n\nBuilt with Dev Studio (branch ${branch}).`);
-  // Copy changed docs back to the real docs folder.
-  const copied: string[] = [];
+  const docs = await mergeDocsBack(worktree, branch);
+  return { sha: (await git(REPO_DIR, "rev-parse", "--short", "HEAD")).trim(), docs: docs.merged, docsKept: docs.kept, remap: [...remap] };
+}
+
+const DEC = /^\| (D-\d+) \|/;
+const idsIn = (text: string) => new Set([...text.matchAll(/\bD-(\d+)\b/g)].map((m) => Number(m[1])));
+
+/** Decision ids the build added that are already used in the real DECISIONS.md → next free ids (D-097). */
+export function decisionRemap(worktree: string): Map<string, string> {
+  const read = (p: string) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "");
+  const orig = read(path.join(worktree, ".studio", "docs-original", "DECISIONS.md"));
+  const built = read(path.join(worktree, ".studio", "docs", "DECISIONS.md"));
+  const real = read(path.join(docsDir(), "DECISIONS.md"));
+  const origLines = new Set(orig.split("\n"));
+  const added = built.split("\n").filter((l) => !origLines.has(l)).map((l) => l.match(DEC)?.[1]).filter((x): x is string => !!x);
+  const used = idsIn(real);
+  let next = Math.max(0, ...used, ...idsIn(built)) + 1;
+  const map = new Map<string, string>();
+  for (const id of added) if (used.has(Number(id.slice(2))) && !map.has(id)) map.set(id, `D-${String(next++).padStart(3, "0")}`);
+  return map;
+}
+
+/**
+ * Bring the build's doc edits into the real docs without losing edits made in main since the build started (D-097):
+ * three-way merge against the copy the build started from. DECISIONS.md is append-only, so both sides' rows are kept
+ * (union). Any other doc that conflicts is left as it is in main; the build's version is saved under studio/.data.
+ */
+async function mergeDocsBack(worktree: string, branch: string) {
+  const merged: string[] = [];
+  const kept: string[] = [];
   for (const d of docChanges(worktree)) {
-    fs.copyFileSync(path.join(worktree, ".studio", "docs", d.file), path.join(docsDir(), d.file));
-    copied.push(d.file);
+    const built = path.join(worktree, ".studio", "docs", d.file);
+    const orig = path.join(worktree, ".studio", "docs-original", d.file);
+    const real = path.join(docsDir(), d.file);
+    if (!fs.existsSync(real) || !fs.existsSync(orig) || fs.readFileSync(real, "utf8") === fs.readFileSync(orig, "utf8")) {
+      fs.copyFileSync(built, real); // nobody touched it in main: take the build's version
+      merged.push(d.file);
+      continue;
+    }
+    const r = await run("git", ["merge-file", "-p", ...(d.file === "DECISIONS.md" ? ["--union"] : []), real, orig, built], { cwd: REPO_DIR });
+    if (r.code === 0) {
+      fs.writeFileSync(real, r.out);
+      merged.push(d.file);
+    } else {
+      const dir = path.join(DATA_DIR, "merged-docs", branch.replace(/[^\w.-]+/g, "_"));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(built, path.join(dir, d.file));
+      kept.push(`${d.file} (build's version saved in ${path.relative(REPO_DIR, path.join(dir, d.file))})`);
+    }
   }
-  return { sha: (await git(REPO_DIR, "rev-parse", "--short", "HEAD")).trim(), docs: copied };
+  return { merged, kept };
 }
 
 export async function removeWorktree(worktree: string, branch: string) {

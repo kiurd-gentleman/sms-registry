@@ -8,7 +8,7 @@ import { guardrails } from "@/lib/config";
 import { changes } from "@/lib/git";
 import { ago, usd } from "@/lib/meta";
 import { isInterrupted, isRunning } from "@/lib/runner";
-import { getBuild, getEvents, isActive } from "@/lib/store";
+import { getBuild, getEvents, isActive, workMinutes } from "@/lib/store";
 
 export async function generateMetadata(p: PageProps<"/builds/[id]">) {
   return { title: getBuild((await p.params).id)?.title ?? "Build" };
@@ -22,7 +22,7 @@ export default async function BuildPage(p: PageProps<"/builds/[id]">) {
   const interrupted = isInterrupted(b);
   const files = b.baseSha && fs.existsSync(b.worktree) ? await changes(b.worktree, b.baseSha).catch(() => []) : [];
   const l = guardrails().limits;
-  const minutes = b.startedAt ? Math.round(((b.finishedAt ? Date.parse(b.finishedAt) : Date.now()) - Date.parse(b.startedAt)) / 60_000) : 0;
+  const minutes = Math.round(workMinutes(b, running)); // agent working time only (D-095)
   const closed = b.status === "merged" || b.status === "discarded";
   const bar = (v: number, max: number) => <span className="mt-1 block h-1.5 rounded-full bg-line"><span className={`block h-full rounded-full ${v / max > 0.85 ? "bg-warn" : "bg-accent"}`} style={{ width: `${Math.min(100, (v / max) * 100)}%` }} /></span>;
 
@@ -35,6 +35,7 @@ export default async function BuildPage(p: PageProps<"/builds/[id]">) {
         {b.status === "review" && <Link href={`/builds/${b.id}/review`} className={btn.primary}>Review & merge</Link>}
         {running && <ActionButton id={b.id} action="stop" label="Stop" kind="danger" />}
         {!running && (interrupted || b.status === "stopped" || b.status === "failed") && b.phase !== "review" && <ActionButton id={b.id} action="resume" label="Continue" kind="primary" />}
+        {!running && b.status === "review" && b.checks.some((c) => c.ok === false) && <ActionButton id={b.id} action="recheck" label="Re-run checks" />}
         {!closed && <ActionButton id={b.id} action="discard" label="Discard" kind="danger" confirm="Deletes the branch and its folder. The work is lost." />}
       </div>}>
       <Live active={isActive(b.status) || running} />

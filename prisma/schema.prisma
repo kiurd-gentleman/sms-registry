@@ -442,7 +442,9 @@ enum AiProposalStatus {
 model AiRun {
   id           String      @id @default(uuid()) @db.Uuid
   staffId      String      @map("staff_id") @db.Uuid
-  question     String      @db.VarChar(2000)
+  question     String      @db.VarChar(2000) // only what the staff member typed (D-094)
+  /// Set when this is a follow-up: the server adds that task's question + answer as context for the agents.
+  followUpOfId String?     @map("follow_up_of_id") @db.Uuid
   status       AiRunStatus @default(RUNNING)
   answer       String?
   error        String?     @db.VarChar(1000)
@@ -452,6 +454,8 @@ model AiRun {
   finishedAt   DateTime?   @map("finished_at") @db.Timestamptz(3)
 
   staff     StaffUser    @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  followUpOf AiRun?      @relation("FollowUps", fields: [followUpOfId], references: [id], onDelete: SetNull)
+  followUps  AiRun[]     @relation("FollowUps")
   steps     AiStep[]
   proposals AiProposal[]
 
@@ -506,4 +510,17 @@ model AiProposal {
   @@index([status, createdAt])
   @@index([decidedAt])
   @@map("ai_proposals")
+}
+
+// ───────── App settings (D-093) ─────────
+// Small key/value store for settings staff change in the app. "ai" holds the AI assistant connection:
+// { mode: "api" | "claude_code", apiKeyEnc?: AES-256-GCM ciphertext (key derived from SESSION_SECRET), apiKeyLast4? }.
+// The API key is never stored in plain text and never sent back to the browser.
+model AppSetting {
+  key         String   @id @db.VarChar(64)
+  value       Json
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+
+  @@map("app_settings")
 }

@@ -45,6 +45,7 @@ export async function getTask(id: string) {
   const r = await prisma.aiRun.findFirst({
     where: { id },
     include: {
+      followUpOf: { select: { id: true, question: true } },
       staff: { select: { name: true } },
       steps: { orderBy: { seq: "asc" } },
       proposals: { orderBy: { createdAt: "asc" }, include: { student: { select: { id: true, fullName: true, studentNumber: true } }, decidedBy: { select: { name: true } } } },

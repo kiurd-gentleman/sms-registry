@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/session";
-import { aiStatus } from "@/lib/ai/config";
+import { aiStatus } from "@/server/ai/connection";
 import { AppError } from "@/lib/errors";
 import { getTask } from "@/server/ai/queries";
 import { AskBox } from "@/components/agentic/ask-box";
@@ -25,7 +25,7 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
   const staff = await requireStaff();
   const { id } = await params;
   const task = await getTask(id).catch((e) => { if (e instanceof AppError && e.status === 404) notFound(); throw e; });
-  const status = aiStatus();
+  const status = await aiStatus();
   const b = BANNER[task.state];
   const agents = [...new Set(task.steps.map((s) => s.agent))];
   const pending = task.proposals.filter((p) => p.status === "PENDING");
@@ -40,6 +40,11 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
         <header>
           <div className="text-[14px] text-ag-muted">{task.staffId === staff.id ? "You asked" : `${task.staff.name} asked`} · {timeOf(task.createdAt)}</div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-primary">“{task.question}”</h1>
+          {task.followUpOf && (
+            <p className="mt-1.5 text-[14px] text-ag-muted">
+              Follow-up to <Link href={`/staff/ai/tasks/${task.followUpOf.id}`} className="text-ag-accent no-underline hover:underline">“{task.followUpOf.question}”</Link>
+            </p>
+          )}
         </header>
 
         <div role="status" className={`flex items-start gap-3 rounded-[14px] border px-5 py-4 ${b.cls}`}>
@@ -119,7 +124,7 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
             {task.state !== "working" && (
               <section aria-labelledby="fu-h" className="flex flex-col gap-2">
                 <h2 id="fu-h" className="text-[15px] font-semibold">Ask a follow-up</h2>
-                <AskBox compact enabled={status.enabled} disabledWhy={status.enabled ? undefined : status.why} prefix={`Follow-up to my earlier question: “${task.question}”${task.answer ? `\nEarlier answer (summary): ${task.answer.slice(0, 1200)}` : ""}`} placeholder="e.g. Which of them also missed Coursework 1?" />
+                <AskBox compact enabled={status.enabled} disabledWhy={status.enabled ? undefined : status.why} followUpOf={task.id} placeholder="e.g. Which of them also missed Coursework 1?" />
               </section>
             )}
           </div>

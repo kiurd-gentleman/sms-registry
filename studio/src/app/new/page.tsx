@@ -1,6 +1,7 @@
 import { NewBuildForm } from "@/components/new-form";
 import { Card, Page } from "@/components/ui";
-import { aiStatus, guardrails } from "@/lib/config";
+import { guardrails } from "@/lib/config";
+import { aiStatus } from "@/lib/connection";
 import { isRunning } from "@/lib/runner";
 import { listBuilds } from "@/lib/store";
 

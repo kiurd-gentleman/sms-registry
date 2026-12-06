@@ -1,12 +1,14 @@
 import { requireStaff } from "@/lib/session";
-import { aiConfig, aiStatus } from "@/lib/ai/config";
+import { aiConfig } from "@/lib/ai/config";
+import { AI_MODES, aiStatus, connectionView } from "@/server/ai/connection";
 import { Page, PageHead, TopBar, card } from "@/components/agentic/bits";
+import { ConnectionSettings } from "@/components/agentic/connection-settings";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await requireStaff();
-  const status = aiStatus();
+  const [status, conn] = await Promise.all([aiStatus(), connectionView()]);
   return (
     <>
       <TopBar trail={[{ label: "AI assistant", href: "/staff/ai" }, { label: "Settings" }]} />
@@ -35,13 +37,14 @@ export default async function SettingsPage() {
 
         <section aria-labelledby="co-h" className={`${card} p-[22px]`}>
           <h2 id="co-h" className="text-[18px] font-semibold">Connection</h2>
+          <p className="mt-1 text-[14px] text-ag-muted">Choose how the agents reach Claude. Only the active one is used.</p>
           <dl className="mt-3 grid gap-x-3 gap-y-2 text-[14px] sm:grid-cols-[160px_1fr]">
             <dt className="text-ag-muted">Status</dt>
-            <dd className={`font-medium ${status.enabled ? "text-ag-ok" : "text-ag-warn"}`}>{status.enabled ? "● Connected" : `● Not connected. ${status.why}`}</dd>
+            <dd className={`font-medium ${status.enabled ? "text-ag-ok" : "text-ag-warn"}`}>{status.enabled ? `● Connected through ${AI_MODES[status.mode]}` : `● Not connected. ${status.why}`}</dd>
             <dt className="text-ag-muted">AI service</dt><dd>Anthropic · {aiConfig.model}</dd>
-            <dt className="text-ag-muted">Set up by</dt><dd>Your server administrator (the key is never shown here)</dd>
           </dl>
-          <p className="mt-3 text-[13px] text-ag-muted">If the connection is off, everything here still works except asking new questions. The rest of the Registry is never affected.</p>
+          <ConnectionSettings initial={conn} />
+          <p className="mt-3 text-[13px] text-ag-muted">If the connection is off, everything here still works except asking new questions. The rest of the Registry is never affected. Every change here is kept in the audit log.</p>
         </section>
       </Page>
     </>

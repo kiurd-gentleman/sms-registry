@@ -23,7 +23,17 @@ export type Build = {
   checks: Check[]; fixAttempts: number; costUsd: number;
   error?: string; mergedSha?: string;
   createdAt: string; updatedAt: string; startedAt?: string; finishedAt?: string;
+  /** Agent working time already used (ms). Time waiting for you (plan approval, review, stopped) is not counted. */
+  workMs?: number;
+  /** When the current agent run began; cleared when it ends. */
+  runStartedAt?: string;
 };
+
+/** Minutes of agent working time, for the time limit (D-095). `running` = a run is live in this process. */
+export function workMinutes(b: Pick<Build, "workMs" | "runStartedAt">, running: boolean, now = Date.now()) {
+  const live = running && b.runStartedAt ? Math.max(0, now - Date.parse(b.runStartedAt)) : 0;
+  return ((b.workMs ?? 0) + live) / 60_000;
+}
 export type BuildEvent = { t: string; agent: Agent; kind: "info" | "edit" | "command" | "say" | "error" | "gate"; text: string; code?: string; meta?: string };
 
 const buildsDir = () => path.join(DATA_DIR, "builds");

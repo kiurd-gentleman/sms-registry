@@ -70,16 +70,17 @@ export function MergeBox({ id, canMerge, why }: { id: string; canMerge: boolean;
   const [pending, start] = useTransition();
   return (
     <div className="flex flex-col gap-3">
-      <label className="flex items-start gap-2.5 text-[13px]">
+      {/* Blocked: say why first, and grey the tick + button out so nothing looks clickable (D-102). */}
+      {!canMerge && why && <p role="status" className="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-xs font-medium text-warn">Can&apos;t merge yet: {why}</p>}
+      <label className={`flex items-start gap-2.5 text-[13px] ${canMerge ? "" : "cursor-not-allowed opacity-50"}`}>
         <input type="checkbox" className="mt-0.5 size-4 accent-[var(--accent)]" checked={ok} onChange={(e) => setOk(e.target.checked)} disabled={!canMerge} />
         <span>I have read the changes and I’m happy for them to go into <span className="font-mono">main</span>.</span>
       </label>
-      <button type="button" className={btn.primary} disabled={!ok || !canMerge || pending} onClick={() => start(async () => {
+      <button type="button" className={btn.primary} disabled={!ok || !canMerge || pending} style={!canMerge ? { cursor: "not-allowed" } : undefined} onClick={() => start(async () => {
         setErr("");
         try { await post(`/api/builds/${id}`, { action: "merge", confirmed: ok }); router.refresh(); }
         catch (e) { setErr((e as Error).message); }
       })}>{pending ? "Merging…" : "Merge into main"}</button>
-      {!canMerge && why && <p className="text-xs text-warn">{why}</p>}
       {err && <p role="alert" className="text-xs text-bad">{err}</p>}
       <p className="text-xs text-muted">Squash-merges the branch as one commit, copies changed docs back to <span className="font-mono">docs/</span>, and removes the build folder. Studio never pushes.</p>
     </div>

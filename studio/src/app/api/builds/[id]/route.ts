@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { addMessage, approvePlan, discard, merge, replan, requestChanges, resume, stop } from "@/lib/runner";
+import { addMessage, approvePlan, discard, merge, replan, recheck, requestChanges, resume, stop } from "@/lib/runner";
 import { getBuild } from "@/lib/store";
 
 const schema = z.discriminatedUnion("action", [
@@ -9,6 +9,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("changes"), text: z.string().trim().min(3).max(4000) }),
   z.object({ action: z.literal("stop") }),
   z.object({ action: z.literal("resume") }),
+  z.object({ action: z.literal("recheck") }),
   z.object({ action: z.literal("merge"), confirmed: z.boolean() }),
   z.object({ action: z.literal("discard") }),
 ]);
@@ -26,6 +27,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     else if (a.action === "changes") requestChanges(id, a.text);
     else if (a.action === "stop") stop(id);
     else if (a.action === "resume") resume(id);
+    else if (a.action === "recheck") recheck(id);
     else if (a.action === "merge") await merge(id, a.confirmed);
     else if (a.action === "discard") await discard(id);
     return Response.json({ ok: true });

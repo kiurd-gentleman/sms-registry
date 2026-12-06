@@ -84,13 +84,17 @@ function NavGroup({ item, isActive }: { item: NavItem; isActive: (href: string) 
   const Icon = item.icon ? ICONS[item.icon] : null;
   return (
     <div className="contents lg:block">
-      <div className="flex items-center">
+      {/* One row shape like SideLink: the hover/active tint covers link + arrow together. */}
+      <div
+        className={cn(
+          "flex items-center rounded-lg transition-colors",
+          // Inside the section: tint only when collapsed; when open, the active child row carries the tint.
+          inside ? cn("text-registry", shown ? "hover:bg-muted" : "bg-registry-tint") : "text-[#3d4a5c] hover:bg-muted hover:text-ink",
+        )}
+      >
         <Link
           href={item.href}
-          className={cn(
-            "flex flex-1 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm whitespace-nowrap transition-colors",
-            inside ? "font-semibold text-registry" : "font-medium text-[#3d4a5c] hover:bg-muted hover:text-ink",
-          )}
+          className={cn("flex flex-1 items-center gap-2.5 py-2.5 pl-3 pr-1 text-sm whitespace-nowrap", inside ? "font-semibold" : "font-medium")}
         >
           {Icon && <Icon className="size-[18px] shrink-0" strokeWidth={2} aria-hidden />}
           {item.label}
@@ -101,7 +105,7 @@ function NavGroup({ item, isActive }: { item: NavItem; isActive: (href: string) 
           onClick={() => setOpen(!shown)}
           aria-expanded={shown}
           aria-label={`${shown ? "Hide" : "Show"} ${item.label} menu`}
-          className="hidden size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted lg:flex"
+          className="hidden items-center justify-center self-stretch rounded-r-lg pl-1 pr-3 text-current opacity-60 hover:opacity-100 lg:flex"
         >
           <ChevronDown className={cn("size-4 transition-transform", shown && "rotate-180")} aria-hidden />
         </button>

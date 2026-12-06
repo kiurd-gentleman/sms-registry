@@ -21,14 +21,18 @@ npm run setup                 # applies migrations + loads seed data
 npm run dev                   # http://localhost:3000
 ```
 
-### Option B: no Docker (Prisma's local Postgres)
+### Option B: PostgreSQL installed locally (no Docker)
+
+Any PostgreSQL 14+ on port 5432 (e.g. the Windows installer, which runs as a service). Create the app user and databases once as the `postgres` superuser:
 
 ```bash
-cp .env.example .env
-npx prisma dev --name sms --detach --db-port 51214 --shadow-db-port 51215
+psql -U postgres -c "CREATE ROLE sms LOGIN PASSWORD 'sms' CREATEDB;" \
+     -c "CREATE DATABASE sms OWNER sms;" -c "CREATE DATABASE sms_shadow OWNER sms;"
+cp .env.example .env          # defaults already point at sms@localhost:5432
+npm install && npm run setup && npm run dev
 ```
 
-In `.env`, set `DATABASE_URL` to the URL it prints (port 51214) and uncomment `SHADOW_DATABASE_URL` and `DB_POOL_MAX=1`. Then run `npm install && npm run setup && npm run dev`.
+(Prisma's PGlite server `npx prisma dev` also works: use the URL it prints, plus `SHADOW_DATABASE_URL` on its second port and `DB_POOL_MAX=1`. It doesn't survive a reboot.)
 
 ### Useful scripts
 
@@ -44,7 +48,7 @@ In `.env`, set `DATABASE_URL` to the URL it prints (port 51214) and uncomment `S
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | yes | PostgreSQL connection string |
-| `SHADOW_DATABASE_URL` | only for `prisma migrate dev` on `prisma dev` | Separate DB Prisma uses to diff migrations |
+| `SHADOW_DATABASE_URL` | only for `prisma migrate dev` | Scratch DB (`sms_shadow`) Prisma uses to check new migrations |
 | `SESSION_SECRET` | yes | Signs the session cookie. 32+ random characters (command in `.env.example`). The example value is refused unless `DEMO_MODE="true"` |
 | `DEMO_MODE` | no (false) | `"true"` lists the demo accounts on the sign-in pages and shows a sample record on the home page. Set `false` for a real deployment |
 | `DB_POOL_MAX` | no | Connection pool size. Set to `1` for `prisma dev`, which serves one connection at a time |
@@ -52,6 +56,8 @@ In `.env`, set `DATABASE_URL` to the URL it prints (port 51214) and uncomment `S
 | `APP_TIMEZONE` | no (Europe/London) | Defines "today" for overdue checks, and how deadlines are displayed |
 | `APP_LOCALE` | no (en-GB) | Number and date formatting |
 | `UPLOAD_DIR` | no (./uploads) | Where submitted files are stored |
+| `ANTHROPIC_API_KEY` | no | Fallback key for the AI assistant. Staff can instead save a key (stored encrypted) or switch to **Claude Code** (the server computer's Claude Code sign-in) in AI assistant → Settings |
+| `AI_ENABLED` | no (true) | `"false"` switches asking the AI assistant off |
 
 `.env` is gitignored. Only `.env.example` is committed.
 
@@ -61,8 +67,8 @@ In `.env`, set `DATABASE_URL` to the URL it prints (port 51214) and uncomment `S
 
 | Account | Email | Password |
 |---|---|---|
-| Registry officer | `registry@example.edu` | `registry-demo-2026` |
-| Module leader | `module.leader@example.edu` | `registry-demo-2026` |
+| Registry officer | `registry@example.edu` | `password` |
+| Module leader | `module.leader@example.edu` | `password` |
 | Any student | e.g. `ayesha.rahman@student.example.edu` | `password` |
 
 With `DEMO_MODE="true"` the sign-in page lists every demo account (staff and students). Click one to fill in the form.

@@ -29,8 +29,4 @@ export const docsDir = () => path.resolve(REPO_DIR, guardrails().docsDir);
 /** Optional separate database for builds (STUDIO_TEST_DATABASE_URL in studio/.env.local). Without it, DB tests and migrations are off. */
 export const testDatabaseUrl = () => process.env.STUDIO_TEST_DATABASE_URL || null;
 
-export type AiStatus = { ready: boolean; how: string };
-export function aiStatus(): AiStatus {
-  if (process.env.ANTHROPIC_API_KEY) return { ready: true, how: "API key (ANTHROPIC_API_KEY in studio/.env.local)" };
-  return { ready: true, how: "Your Claude Code sign-in on this computer (no API key set). If builds fail to start, add ANTHROPIC_API_KEY to studio/.env.local." };
-}
+// Which connection agents use (API key / Claude Code): see ./connection.ts (D-096).
