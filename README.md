@@ -1,36 +1,199 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SMS Registry
 
-## Getting Started
+Registry module for a Student Management System: enrolment, fees, coursework submissions and results.
+Next.js 16 (App Router) · PostgreSQL · Prisma 7 · Tailwind 4 + shadcn/ui · zod.
 
-First, run the development server:
+Staff and students sign in on **one page** (`/login`: just email and password, no role choice; the server finds the role from the email) and then work in **separate panels**, each in its own colours: the Registry panel for staff (navy and blue, with a sidebar), the Student portal for students (indigo and saffron). Demo accounts are under *Sign-in and security* below.
+
+---
+
+## Run it locally
+
+Requirements: **Node 20.19+** (tested on 24) and a PostgreSQL database. Pick one of the two options.
+
+### Option A: Docker (recommended)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env          # defaults already match docker-compose.yml
+docker compose up -d          # PostgreSQL 17 on localhost:5432
+npm install                   # also generates the Prisma client
+npm run setup                 # applies migrations + loads seed data
+npm run dev                   # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Option B: no Docker (Prisma's local Postgres)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+cp .env.example .env
+npx prisma dev --name sms --detach --db-port 51214 --shadow-db-port 51215
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+In `.env`, set `DATABASE_URL` to the URL it prints (port 51214) and uncomment `SHADOW_DATABASE_URL` and `DB_POOL_MAX=1`. Then run `npm install && npm run setup && npm run dev`.
 
-## Learn More
+### Useful scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Script | Does |
+|---|---|
+| `npm run setup` | `prisma migrate deploy` + seed |
+| `npm run db:seed` | Wipes and re-seeds the demo data (dates are relative to today, so overdue and late examples always work) |
+| `npm test` | Business-rule, sign-in and database-guard tests (needs a seeded DB) |
+| `npm run typecheck` / `npm run lint` / `npm run build` | Quality checks |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Environment variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `SHADOW_DATABASE_URL` | only for `prisma migrate dev` on `prisma dev` | Separate DB Prisma uses to diff migrations |
+| `SESSION_SECRET` | yes | Signs the session cookie. 32+ random characters (command in `.env.example`). The example value is refused unless `DEMO_MODE="true"` |
+| `DEMO_MODE` | no (false) | `"true"` lists the demo accounts on the sign-in pages and shows a sample record on the home page. Set `false` for a real deployment |
+| `DB_POOL_MAX` | no | Connection pool size. Set to `1` for `prisma dev`, which serves one connection at a time |
+| `APP_CURRENCY` | no (GBP) | ISO currency for all money. One institution has one currency |
+| `APP_TIMEZONE` | no (Europe/London) | Defines "today" for overdue checks, and how deadlines are displayed |
+| `APP_LOCALE` | no (en-GB) | Number and date formatting |
+| `UPLOAD_DIR` | no (./uploads) | Where submitted files are stored |
 
-## Deploy on Vercel
+`.env` is gitignored. Only `.env.example` is committed.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Sign-in and security
+
+| Account | Email | Password |
+|---|---|---|
+| Registry officer | `registry@example.edu` | `registry-demo-2026` |
+| Module leader | `module.leader@example.edu` | `registry-demo-2026` |
+| Any student | e.g. `ayesha.rahman@student.example.edu` | `password` |
+
+With `DEMO_MODE="true"` the sign-in page lists every demo account (staff and students). Click one to fill in the form.
+
+- **Two separate panels.** The server checks the session on `/staff/*` and `/student/*`. Signed out → `/login`; wrong role → back to your own panel.
+- **Every API route checks again**: 401 when signed out, 403 for the wrong role or someone else's record. The pages are not the only guard.
+- **Passwords** are hashed with scrypt (salted; Node's standard library). The hash column is left out of every database query by default, so it can't leak into an API response. Only the sign-in check reads it.
+- **Session**: an HMAC-signed, httpOnly, SameSite=Lax cookie, 8 hours. Editing it (say, changing the role to staff) breaks the signature. The user is re-read on every request, so a deactivated staff account is locked out at once.
+- **Sign-in attempts**: the same message for every failure ("Email or password is incorrect"), the same response time for unknown emails, and 15 minutes locked after 5 failures.
+- **New students**: enrolling a student creates a one-time temporary password, shown to staff once. Only its hash is stored.
+
+Not built (outside the brief): password reset by email, students changing their own password, staff permission levels.
+
+## Try the edge cases (seed data)
+
+Seed: 2 programmes (BSc Computer Science £9,250 in 3 installments; MBA £12,000 in 10), 4 modules, 5 assessments, 8 students, 22 ledger entries, graded and ungraded work.
+
+| Student | What to look at |
+|---|---|
+| **Ayesha Rahman** | Paid on time. Resubmitted before the deadline (two versions). Grade changed 68 → 72 *after* publication, with a reason in the audit trail. Distinction |
+| **Daniel Okafor** | 60+ days overdue. Result **withheld** for fees, so the student sees "withheld", not a mark. Submitted late. Publishing to him returns `409 OVERDUE_FEES` until staff confirm |
+| **Priya Sharma** | Scholarship discount. A bounced cheque was **reversed** (ledger entry, not a deletion). Mark of exactly **40** = Pass |
+| **Tom Becker** | **Deferred**: can't submit work |
+| **Lena Kowalski** | **Withdrawn**: future installments cancelled, past ones still owed. Mark 39 = Fail, published with the overdue warning confirmed |
+| **Marcus Chen** / **Sofia Rossi** | Overdue 0–30 and 31–60 days. Draft grades (60, 70) not yet visible to them |
+| **James Whitfield** | Previous year, **Completed**, paid in full then given a £150 bursary, so a £150 **credit** balance |
+
+The **Today** page (staff home) shows overdue fees by age bucket, late work waiting for a grade, results ready to publish and upcoming deadlines.
+
+---
+
+## How the brief's requirements are met
+
+| Brief | Implementation |
+|---|---|
+| Student ID `SMS-2025-0001` | `SMS-<enrolment year>-<seq>`. Generated atomically per year (`INSERT … ON CONFLICT DO UPDATE … RETURNING`), so two simultaneous enrolments can't get the same number |
+| Search & filter | Name, email, or ID (case-insensitive, trigram index) + programme + status |
+| Fee per programme, balance, overdue flag | Fee is per programme **per academic year**, copied to the student at enrolment so later price changes don't rewrite history. Balance and overdue are **calculated, never stored** |
+| Payments | Append-only ledger. Mistakes are fixed by a reversal entry. References are unique; future dates and zero amounts are rejected |
+| One submission per student per assessment | One `submissions` row (unique) + immutable `submission_versions` (history). An identical re-upload is detected by SHA-256 |
+| Resubmit before deadline, late accepted but flagged | See *Assumptions* for the late rule |
+| PDF/DOCX | Checked by file content (magic bytes), not by extension. Max 10 MB |
+| Pass/Merit/Distinction | One SQL function `classify()` used by views. The app has a mirror for the UI, and a test checks both agree at every boundary |
+| Students see results only after publication | Students read **only** from the `v_student_marksheet` view, which filters out drafts. A draft can't leak through a forgotten `where` |
+
+**Enforced on the server, not just the UI:** zod validation on every route, plus database CHECK constraints (27), triggers (append-only payments, submission versions, audit log; status state machine) and unique constraints. `npm test` runs raw SQL that tries to bypass the app and checks the database refuses it.
+
+---
+
+## Assumptions (where the brief was silent or contradictory)
+
+Each one is logged with its reason as a numbered decision (D-001…) in the project design notes.
+
+1. **"Overdue" needs a due date.** The brief gives none. Fees are split into installments with due dates. An installment is overdue when payments (applied oldest first) don't cover it and its due date has passed. Overdue amounts are aged into 0–30, 31–60 and 60+ days.
+2. **Late vs. resubmission.** Before the deadline, resubmit freely. After it, a student who submitted nothing may submit once (flagged late), but an on-time submission can't be replaced by a late one. An optional hard cut-off (`closesAt`) closes the assessment completely.
+3. **Who can submit:** only **Enrolled** students, and only to assessments on their own programme.
+4. **Status lifecycle:** Enrolled → Deferred / Withdrawn / Completed; Deferred → Enrolled / Withdrawn; Withdrawn and Completed are final. Defer and withdraw need a reason. Withdrawal cancels future installments.
+5. **Grades** are whole numbers 0–100. Below 40 is a Fail (the brief lists only passing bands). "Did not submit" is recorded explicitly, not as a fake 0.
+6. **Publish/withhold "per student"** works per student (all their results at once) and per grade. Withholding needs a reason. Publishing to a student with overdue fees returns a warning that staff must confirm. Nothing is auto-withheld silently.
+7. **Changing a published grade** needs a reason and is written to the audit log. Two markers editing the same grade get `409 STALE` instead of silently overwriting each other (optimistic lock).
+8. **Currency and timezone** are deployment settings (one institution = one currency). Times are stored in UTC.
+
+---
+
+## Data model
+
+`prisma/schema.prisma` (14 models) + two SQL migrations for constraints, functions, views and triggers.
+
+```
+Programme ─┬─ ProgrammeFee (per AcademicYear)
+           ├─ Module ── Assessment ── Submission ── SubmissionVersion (append-only)
+           └─ Student ─┬─ FeeAssignment ── Installment
+                       ├─ Payment (append-only; REVERSAL links to its PAYMENT)
+                       ├─ Grade (DRAFT / PUBLISHED / WITHHELD, version lock)
+                       └─ Submission
+AuditLog (append-only) · StaffUser · StudentNumberSequence
+SQL: classify(), installment_status(as_of), v_grade_results, v_student_marksheet
+```
+
+---
+
+## API
+
+Every mutation goes through these REST routes; the UI uses them too. Errors share one shape: `{ "error": { "code", "message", "fields?" } }`.
+
+| Method & path | Who | Purpose |
+|---|---|---|
+| `POST /api/auth/login`, `POST /api/auth/logout` | anyone | Sign in (`email`, `password`; role found from the email) / sign out |
+| `GET /api/session` | signed in | Who is signed in |
+| `GET/POST /api/students` | staff | Search & filter / enrol |
+| `GET/PATCH /api/students/:id` | staff | Detail / edit |
+| `POST /api/students/:id/status` | staff | Status change (state machine) |
+| `GET /api/students/:id/account` | staff, own student | Installments, ledger, balance, overdue |
+| `POST /api/students/:id/payments` | staff | Record payment. Can't exceed what's still owed → 409 `OVERPAYMENT` |
+| `POST /api/payments/:id/reverse` | staff | Reverse a payment |
+| `POST /api/students/:id/fees` | staff | Assign / re-price a year's fee |
+| `GET/POST /api/programmes` | staff | List programmes (modules, enrolled count) / create one (code unique) |
+| `POST /api/programmes/[id]/modules` | staff | Add a module to a programme (code unique) |
+| `PATCH/DELETE /api/modules/[id]` | staff | Edit module code/title; delete only a module with no assessments → else 409 `IN_USE` |
+| `PATCH/DELETE /api/programmes/[id]` | staff | Edit name/code/length; delete only an unused programme (no students, no modules) → else 409 `IN_USE` |
+| `GET/PUT /api/fees/programme` | staff | Programme price per year (GET: every programme × year with who the price reaches) |
+| `POST /api/fees/programme/[id]/apply` | staff | Apply a price to enrolled students: charge those with no fee for that year, move those on an older version of it (discounts kept) |
+| `GET /api/fees/overdue` | staff | Overdue report with age buckets |
+| `GET/POST /api/assessments` | staff | List / create |
+| `GET /api/assessments/:id/gradebook` | staff | Submissions + grades |
+| `POST /api/assessments/:id/submissions` | student | Upload (multipart `file`) |
+| `GET /api/files/:versionId` | staff, owner | Download a submitted file |
+| `PUT /api/grades` | staff | Save grade (`version` for the lock; `reason` after publication) |
+| `POST /api/students/:id/results` | staff | `publish` / `withhold` (`confirmOverdue`, `reason`) |
+| `GET /api/me/assessments`, `/api/me/marksheet` | student | Own work and published results |
+| `GET /api/dashboard` | staff | Today page data |
+
+Status codes: 400 validation (incl. `INVALID_TRANSITION`), 401 signed out or wrong password, 403 wrong role or not your record, 429 too many sign-in attempts, 404 not found, 409 conflict (`DUPLICATE`, `STALE`, `OVERDUE_FEES`, `LATE_RESUBMISSION`, `CLOSED`).
+
+---
+
+## How I used AI
+
+I used Claude Code (Opus 5.5) as a pair programmer throughout, and a Fable 5.2 sub-agent for an independent schema design. Every notable use was logged while working, and this section is drawn from that log.
+
+**What AI did:** read the brief and listed its gaps and contradictions; drafted the schema and then argued against parts of it; wrote most of the code; ran the end-to-end checks over real HTTP.
+
+**What I decided:** every business rule in *Assumptions* (AI proposed options, I chose), the scope (follow the brief first, extras later), and currency/timezone as configuration rather than hard-coded GBP.
+
+**What running it for real caught (AI output that was wrong at first):**
+- A trailing comma in AI-written SQL broke the migration. It was caught only because the migration was actually run.
+- Next 16 turns on component caching by default, which would serve stale balances. Turned off.
+- npm's `latest` Prisma tag was a pre-release (8.0 RC). Pinned to stable 7.10.1.
+- The local Postgres (`prisma dev`) accepts one connection at a time. Every API test passed, but pages making parallel queries returned 500. Found by an end-to-end page check, fixed with a configurable pool size.
+- An independent AI review of the first schema flagged an assumed currency and a reversal design without its own reference. Both were fixed before any code was written.
+
+- Adding sign-in surfaced three risks, all fixed: Prisma returns every column by default, so password hashes would have appeared in student API responses; Prisma's generated migration tried to drop the two search indexes created in raw SQL; and the public home page would have shown a real student's fees and marks.
+
+**How I checked AI work:** the schema was validated by migrating a real database; `npm test` probes the database guards with raw SQL; an end-to-end script exercised about 55 edge cases over HTTP (a forged session cookie, the sign-in lockout, duplicate email in a different case, stale grade versions, a fake PDF, late resubmission, cross-student access, …).

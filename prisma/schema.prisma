@@ -1,0 +1,418 @@
+// Registry module — Student Management System
+// Conventions:
+//   - All money is single currency per deployment (APP_CURRENCY), NUMERIC(10,2) via Prisma Decimal. Never Float/JS number maths.
+//   - Every instant is timestamptz in UTC. Calendar dates (DOB, due dates, payment received date) are DATE,
+//     read in the institution's timezone (APP_TIMEZONE).
+//   - IDs are UUIDs. Human-facing Student ID is a separate business key (student_number).
+//   - Default onDelete Restrict: academic and financial records are never cascaded away.
+//   - CHECK constraints, partial/trigram indexes, triggers and views are in the constraints migration.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum EnrolmentStatus {
+  ENROLLED
+  DEFERRED
+  WITHDRAWN
+  COMPLETED
+
+  @@map("enrolment_status")
+}
+
+enum PaymentType {
+  PAYMENT // money received; always positive amount
+  REVERSAL // cancels exactly one earlier PAYMENT. Positive amount; sign comes from type.
+
+  @@map("payment_type")
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CARD
+  CASH
+  CHEQUE
+  SPONSOR
+  OTHER
+
+  @@map("payment_method")
+}
+
+enum GradeOutcome {
+  MARKED // mark is set (0–100)
+  NON_SUBMISSION // explicit "did not submit"; mark NULL; classified Fail. Not a silent 0.
+
+  @@map("grade_outcome")
+}
+
+enum ResultStatus {
+  DRAFT // entered, not released; student cannot see it
+  PUBLISHED // student sees mark + classification
+  WITHHELD // deliberate hold with reason; student sees "Result withheld – contact Registry"
+
+  @@map("result_status")
+}
+
+enum WithholdReason {
+  FEES_OUTSTANDING
+  ACADEMIC_MISCONDUCT
+  MITIGATING_CIRCUMSTANCES
+  ADMINISTRATIVE
+  OTHER
+
+  @@map("withhold_reason")
+}
+
+enum ActorType {
+  STAFF
+  STUDENT
+  SYSTEM
+
+  @@map("actor_type")
+}
+
+// ───────────────────────────── People & reference data ─────────────────────────────
+
+/// Lightweight staff identity for audit attribution, not authentication.
+/// Role toggle picks a StaffUser; "view as student" picks a Student.
+model StaffUser {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(254)
+  /// scrypt hash; NULL = this account cannot sign in.
+  passwordHash String?  @map("password_hash") @db.VarChar(255)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  feeAssignmentsCreated FeeAssignment[] @relation("FeeAssignmentCreatedBy")
+  paymentsRecorded      Payment[]       @relation("PaymentRecordedBy")
+  assessmentsCreated    Assessment[]    @relation("AssessmentCreatedBy")
+  gradesMarked          Grade[]         @relation("GradeMarkedBy")
+  resultDecisions       Grade[]         @relation("GradeResultDecidedBy")
+
+  @@map("staff_users")
+}
+
+/// Entity (not a string): fees are priced per academic year; Student ID uses intake year (startYear).
+model AcademicYear {
+  id        Int      @id @default(autoincrement())
+  label     String   @unique @db.VarChar(9) // "2025/26"
+  startYear Int      @unique @map("start_year") // 2025 → SMS-2025-0001
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  /// At most one current year — partial unique index in constraints.sql.
+  isCurrent Boolean  @default(false) @map("is_current")
+
+  programmeFees  ProgrammeFee[]
+  students       Student[]
+  feeAssignments FeeAssignment[]
+
+  @@map("academic_years")
+}
+
+model Programme {
+  id            String   @id @default(uuid()) @db.Uuid
+  code          String   @unique @db.VarChar(20)
+  name          String   @db.VarChar(200)
+  durationYears Int      @default(3) @map("duration_years") @db.SmallInt
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  fees     ProgrammeFee[]
+  students Student[]
+  modules  Module[]
+
+  @@map("programmes")
+}
+
+/// Price list (not a debt): default fee for a programme in one academic year.
+/// Copied into FeeAssignment so later price changes never rewrite history.
+model ProgrammeFee {
+  id               String   @id @default(uuid()) @db.Uuid
+  programmeId      String   @map("programme_id") @db.Uuid
+  academicYearId   Int      @map("academic_year_id")
+  amount           Decimal  @db.Decimal(10, 2)
+  /// Service splits amount into N equal installments; remainder pence on the last. Due dates spread from year start.
+  installmentCount Int      @default(3) @map("installment_count") @db.SmallInt
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  programme      Programme       @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  feeAssignments FeeAssignment[]
+
+  @@unique([programmeId, academicYearId])
+  @@map("programme_fees")
+}
+
+// ───────────────────────────── Enrolment ─────────────────────────────
+
+model Student {
+  id              String          @id @default(uuid()) @db.Uuid
+  /// "SMS-2025-0001" — from StudentNumberSequence inside the create transaction. Never count()+1.
+  studentNumber   String          @unique @map("student_number") @db.VarChar(20)
+  fullName        String          @map("full_name") @db.VarChar(200)
+  /// Stored lowercased by the app; unique index on lower(email) is the backstop.
+  email           String          @unique @db.VarChar(254)
+  /// scrypt hash; NULL = no sign-in yet. Temporary one is created at enrolment.
+  passwordHash    String?         @map("password_hash") @db.VarChar(255)
+  dateOfBirth     DateTime        @map("date_of_birth") @db.Date
+  programmeId     String          @map("programme_id") @db.Uuid
+  /// Session the student is currently registered in; yearOfStudy (1..n) stored separately.
+  academicYearId  Int             @map("academic_year_id")
+  yearOfStudy     Int             @default(1) @map("year_of_study") @db.SmallInt
+  status          EnrolmentStatus @default(ENROLLED)
+  statusChangedAt DateTime        @default(now()) @map("status_changed_at") @db.Timestamptz(3)
+  /// Required by service on Deferred/Withdrawn. Full history in AuditLog.
+  statusReason    String?         @map("status_reason") @db.VarChar(500)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  programme      Programme       @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear    @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  feeAssignments FeeAssignment[]
+  payments       Payment[]
+  submissions    Submission[]
+  grades         Grade[]
+
+  // List filters: programme + status; dashboard counts: status. Name/ID substring search: pg_trgm GIN (constraints.sql).
+  @@index([programmeId, status])
+  @@index([status])
+  @@index([academicYearId])
+  @@map("students")
+}
+
+/// One row per intake year. Atomic INSERT ... ON CONFLICT DO UPDATE ... RETURNING inside the student-create transaction.
+/// Gap-free: rollback undoes the increment.
+model StudentNumberSequence {
+  year      Int @id
+  lastValue Int @default(0) @map("last_value")
+
+  @@map("student_number_sequences")
+}
+
+// ───────────────────────────── Fees & payments ─────────────────────────────
+
+/// A student's fee for one academic year: copied from ProgrammeFee, overridable.
+/// Withdrawn/Deferred keep it — what was due is still owed.
+model FeeAssignment {
+  id             String   @id @default(uuid()) @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  academicYearId Int      @map("academic_year_id")
+  /// Price source; NULL = manual/custom fee.
+  programmeFeeId String?  @map("programme_fee_id") @db.Uuid
+  baseAmount     Decimal  @map("base_amount") @db.Decimal(10, 2)
+  /// Scholarship/discount; reason required when > 0 (CHECK).
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  discountReason String?  @map("discount_reason") @db.VarChar(500)
+  /// CHECK net = base - discount. Installments must sum to this (service invariant).
+  netAmount      Decimal  @map("net_amount") @db.Decimal(10, 2)
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  student      Student       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYear AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  programmeFee ProgrammeFee? @relation(fields: [programmeFeeId], references: [id], onDelete: Restrict)
+  createdBy    StaffUser     @relation("FeeAssignmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  installments Installment[]
+
+  @@unique([studentId, academicYearId])
+  @@map("fee_assignments")
+}
+
+/// Scheduled amount due. Overdue = not covered by payments AND dueDate < today. Computed (v_installment_status), never stored.
+model Installment {
+  id              String    @id @default(uuid()) @db.Uuid
+  feeAssignmentId String    @map("fee_assignment_id") @db.Uuid
+  sequence        Int       @db.SmallInt
+  dueDate         DateTime  @map("due_date") @db.Date
+  amount          Decimal   @db.Decimal(10, 2)
+  /// Staff cancel future installments on withdrawal (liability stops at withdrawal). Excluded from balance. Audited.
+  cancelledAt     DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason    String?   @map("cancel_reason") @db.VarChar(500)
+
+  /// Only cascade in the schema: installments are owned children.
+  feeAssignment FeeAssignment @relation(fields: [feeAssignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([feeAssignmentId, sequence])
+  @@index([dueDate])
+  @@map("installments")
+}
+
+/// Append-only ledger (trigger blocks UPDATE/DELETE). Applied to installments oldest-due-first at query time — no allocation table.
+/// Balance = sum(active installments) - sum(PAYMENT) + sum(REVERSAL). Negative = credit.
+model Payment {
+  id                String         @id @default(uuid()) @db.Uuid
+  studentId         String         @map("student_id") @db.Uuid
+  type              PaymentType    @default(PAYMENT)
+  amount            Decimal        @db.Decimal(10, 2) // always > 0 (CHECK)
+  /// Bank/receipt reference. Unique → double-keying caught (409). Reversals need their own ref, e.g. "REV-<original>".
+  reference         String         @unique @db.VarChar(64)
+  /// Business date money was received, not entry time.
+  receivedOn        DateTime       @map("received_on") @db.Date
+  method            PaymentMethod?
+  /// Required for REVERSAL (CHECK) — holds the reason.
+  note              String?        @db.VarChar(500)
+  /// Unique 1:1 → a payment can be reversed at most once.
+  reversesPaymentId String?        @unique @map("reverses_payment_id") @db.Uuid
+  recordedById      String         @map("recorded_by_id") @db.Uuid
+  recordedAt        DateTime       @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  student    Student   @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  recordedBy StaffUser @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  reverses   Payment?  @relation("PaymentReversal", fields: [reversesPaymentId], references: [id], onDelete: Restrict)
+  reversedBy Payment?  @relation("PaymentReversal")
+
+  @@index([studentId, receivedOn])
+  @@map("payments")
+}
+
+// ───────────────────────────── Assessments & submissions ─────────────────────────────
+
+/// Answers "who may submit": an Enrolled student whose programme owns the module.
+/// Simplification: one module belongs to one programme.
+model Module {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(20)
+  title       String   @db.VarChar(200)
+  programmeId String   @map("programme_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  programme   Programme    @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+  assessments Assessment[]
+
+  @@index([programmeId])
+  @@map("modules")
+}
+
+/// Window rules (service layer):
+///   now <= deadline            → submit/resubmit freely (new version each time)
+///   deadline < now <= closesAt → one late submission, only if none exists yet
+///   now > closesAt             → closed (409)
+/// closesAt NULL → late accepted indefinitely.
+model Assessment {
+  id          String    @id @default(uuid()) @db.Uuid
+  moduleId    String    @map("module_id") @db.Uuid
+  title       String    @db.VarChar(200)
+  description String?   @db.Text
+  deadline    DateTime  @db.Timestamptz(3)
+  closesAt    DateTime? @map("closes_at") @db.Timestamptz(3)
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  module      Module       @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  createdBy   StaffUser    @relation("AssessmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  submissions Submission[]
+  grades      Grade[]
+
+  @@index([moduleId, deadline])
+  @@index([deadline])
+  @@map("assessments")
+}
+
+/// One row per (student, assessment) = the brief's "one submission per student per assessment" (plain unique).
+/// Every upload is a SubmissionVersion; current = highest versionNumber. No is_current flag needed.
+model Submission {
+  id              String   @id @default(uuid()) @db.Uuid
+  studentId       String   @map("student_id") @db.Uuid
+  assessmentId    String   @map("assessment_id") @db.Uuid
+  /// Denormalised for list views and the late filter; written in the same transaction as the version insert.
+  /// (Current version number is derived as max(versionNumber) — not stored.)
+  lastSubmittedAt DateTime @map("last_submitted_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student    Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  assessment Assessment          @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  versions   SubmissionVersion[]
+
+  @@unique([studentId, assessmentId])
+  @@index([assessmentId, lastSubmittedAt])
+  @@map("submissions")
+}
+
+/// Immutable upload record (append-only trigger). File lives in storage, not the DB.
+/// isLate derived (submittedAt > assessment.deadline) → extending a deadline clears the flag correctly.
+model SubmissionVersion {
+  id               String   @id @default(uuid()) @db.Uuid
+  submissionId     String   @map("submission_id") @db.Uuid
+  versionNumber    Int      @map("version_number") @db.SmallInt
+  storageKey       String   @unique @map("storage_key") @db.VarChar(500)
+  originalFilename String   @map("original_filename") @db.VarChar(255)
+  /// PDF or DOCX only (CHECK). Service also checks magic bytes.
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int      @map("size_bytes")
+  sha256           String   @db.Char(64)
+  submittedAt      DateTime @default(now()) @map("submitted_at") @db.Timestamptz(3)
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@unique([submissionId, versionNumber]) // also blocks concurrent double-uploads getting the same number
+  // No unique on (submissionId, sha256) (D-080): a student may go back to an earlier file (A → B → A). Only a re-upload
+  // identical to the LATEST version is refused, in the app (submitWork).
+  @@index([submissionId, sha256])
+  @@map("submission_versions")
+}
+
+// ───────────────────────────── Results ─────────────────────────────
+
+/// One per (student, assessment). Does not require a Submission (exams, non-submissions).
+/// Classification (Fail <40 / Pass >=40 / Merit >=60 / Distinction >=70) computed by SQL function classify(), exposed via v_grade_results (staff) and v_student_marksheet (student). Not stored.
+/// Release per grade; UI "publish/withhold for student" applies to all that student's grades.
+/// Changing mark/outcome after PUBLISHED needs a reason + AuditLog row (service).
+model Grade {
+  id               String          @id @default(uuid()) @db.Uuid
+  studentId        String          @map("student_id") @db.Uuid
+  assessmentId     String          @map("assessment_id") @db.Uuid
+  outcome          GradeOutcome    @default(MARKED)
+  /// Integer 0–100 (CHECK). NULL only when outcome = NON_SUBMISSION.
+  mark             Int?            @db.SmallInt
+  markedById       String          @map("marked_by_id") @db.Uuid
+  markedAt         DateTime        @default(now()) @map("marked_at") @db.Timestamptz(3)
+  resultStatus     ResultStatus    @default(DRAFT) @map("result_status")
+  resultStatusAt   DateTime?       @map("result_status_at") @db.Timestamptz(3)
+  resultStatusById String?         @map("result_status_by_id") @db.Uuid
+  withheldReason   WithholdReason? @map("withheld_reason")
+  withheldNote     String?         @map("withheld_note") @db.VarChar(500)
+  /// Optimistic lock: UPDATE ... WHERE id = $1 AND version = $2, then version + 1.
+  /// Two markers editing the same grade → the second gets 409 "changed by someone else" instead of silently overwriting.
+  version          Int             @default(1)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  markedBy   StaffUser  @relation("GradeMarkedBy", fields: [markedById], references: [id], onDelete: Restrict)
+  resultBy   StaffUser? @relation("GradeResultDecidedBy", fields: [resultStatusById], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, assessmentId])
+  @@index([assessmentId])
+  @@index([studentId, resultStatus]) // student marksheet: WHERE student_id = $1 AND result_status = 'PUBLISHED'
+  @@map("grades")
+}
+
+// ───────────────────────────── Cross-cutting ─────────────────────────────
+
+/// Polymorphic, append-only (trigger). No FK to entity/actor so the log outlives what it describes.
+/// Written for: status change, fee override, installment cancel, payment reversal, grade change after publish, publish/withhold.
+model AuditLog {
+  id         BigInt    @id @default(autoincrement())
+  occurredAt DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  actorType  ActorType @map("actor_type")
+  actorId    String?   @map("actor_id") @db.VarChar(64)
+  entityType String    @map("entity_type") @db.VarChar(50)
+  entityId   String    @map("entity_id") @db.VarChar(64)
+  action     String    @db.VarChar(50) // "grade.updated_after_publish", "student.status_changed", ...
+  reason     String?   @db.VarChar(1000)
+  before     Json?
+  after      Json?
+
+  @@index([entityType, entityId, occurredAt])
+  @@index([actorType, actorId, occurredAt])
+  @@map("audit_logs")
+}

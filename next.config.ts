@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Registry data (balances, overdue flags, results) must always be live, so pages render per request.
+  // Next 16 scaffolds cacheComponents: true; we opt out deliberately (see README "Decisions").
+  cacheComponents: false,
+  serverExternalPackages: ["pg"],
   turbopack: {
     rules: {
       "*.css": {
