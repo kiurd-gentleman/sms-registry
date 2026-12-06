@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* Dev Studio look (D-089): graphite, dark first, one teal-green accent. Same tokens as the mockup. */
+@theme inline {
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-bg: var(--bg); --color-rail: var(--rail); --color-panel: var(--panel); --color-raised: var(--raised); --color-sunken: var(--sunken);
+  --color-line: var(--line); --color-line2: var(--line2); --color-text: var(--text); --color-muted: var(--muted); --color-faint: var(--faint);
+  --color-accent: var(--accent); --color-on-accent: var(--on-accent); --color-accent-soft: var(--accent-soft);
+  --color-run: var(--run); --color-run-soft: var(--run-soft); --color-warn: var(--warn); --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad); --color-bad-soft: var(--bad-soft); --color-ok: var(--ok); --color-ok-soft: var(--ok-soft);
+  --color-code: var(--code); --color-add-bg: var(--add-bg); --color-add-fg: var(--add-fg); --color-del-bg: var(--del-bg); --color-del-fg: var(--del-fg);
+  --color-pl: var(--pl); --color-pl-soft: var(--pl-soft); --color-co: var(--co); --color-co-soft: var(--co-soft);
+  --color-te: var(--te); --color-te-soft: var(--te-soft); --color-dc: var(--dc); --color-dc-soft: var(--dc-soft); --color-rv: var(--rv); --color-rv-soft: var(--rv-soft);
+}
+
+:root, [data-theme="dark"] {
+  --bg:#0B0D10; --rail:#0E1114; --panel:#12161B; --raised:#171C22; --sunken:#0E1114; --line:#232830; --line2:#323944; --text:#E8EAED; --muted:#9AA3AF; --faint:#6B7480;
+  --accent:#2FD4A3; --on-accent:#06231A; --accent-soft:#0F2A22; --run:#6EA8FF; --run-soft:#14213A; --warn:#F5B84B; --warn-soft:#2E2412; --bad:#FF6B6B; --bad-soft:#2E1416; --ok:#4ADE80; --ok-soft:#0F2A1B;
+  --code:#0E1114; --add-bg:#0F2A1E; --add-fg:#7EE2A8; --del-bg:#2E1416; --del-fg:#FF9C9C;
+  --pl:#8AB4FF; --pl-soft:#16223A; --co:#C4A0FF; --co-soft:#221A36; --te:#F5B84B; --te-soft:#2E2412; --dc:#5EEAD4; --dc-soft:#0F2A28; --rv:#4ADE80; --rv-soft:#0F2A1B;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:#F7F8FA; --rail:#F0F2F5; --panel:#FFFFFF; --raised:#FFFFFF; --sunken:#F1F3F6; --line:#E3E6EB; --line2:#CDD2DA; --text:#111827; --muted:#5B6472; --faint:#8A93A0;
+  --accent:#0B8F6E; --on-accent:#FFFFFF; --accent-soft:#E5F6F0; --run:#2563EB; --run-soft:#EAF1FE; --warn:#A15C00; --warn-soft:#FDF3E2; --bad:#C2261C; --bad-soft:#FDECEC; --ok:#15803D; --ok-soft:#E8F6EC;
+  --code:#F6F8FA; --add-bg:#E8F7EE; --add-fg:#116329; --del-bg:#FDECEC; --del-fg:#B3261E;
+  --pl:#2457D6; --pl-soft:#EEF3FE; --co:#6D4FD0; --co-soft:#F1EDFB; --te:#A15C00; --te-soft:#FDF3E2; --dc:#0E7C82; --dc-soft:#E6F4F4; --rv:#15803D; --rv-soft:#E8F6EC;
+  color-scheme: light;
+}
+body { background: var(--bg); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes pulse-dot { 50% { opacity: .35; } }
+.pulse { animation: pulse-dot 1.4s ease-in-out infinite; }

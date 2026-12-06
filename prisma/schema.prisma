@@ -96,6 +96,8 @@ model StaffUser {
   assessmentsCreated    Assessment[]    @relation("AssessmentCreatedBy")
   gradesMarked          Grade[]         @relation("GradeMarkedBy")
   resultDecisions       Grade[]         @relation("GradeResultDecidedBy")
+  aiRuns                AiRun[]
+  aiDecisions           AiProposal[]    @relation("AiProposalDecidedBy")
 
   @@map("staff_users")
 }
@@ -179,6 +181,7 @@ model Student {
   payments       Payment[]
   submissions    Submission[]
   grades         Grade[]
+  aiProposals    AiProposal[]
 
   // List filters: programme + status; dashboard counts: status. Name/ID substring search: pg_trgm GIN (constraints.sql).
   @@index([programmeId, status])
@@ -415,4 +418,92 @@ model AuditLog {
   @@index([entityType, entityId, occurredAt])
   @@index([actorType, actorId, occurredAt])
   @@map("audit_logs")
+}
+
+// ───────── Agentic UI (D-082, D-087) ─────────
+// Agents only read. Anything that would change data is stored as an AiProposal; it runs only when
+// a staff member approves it, through the same server function (and rules) as the normal screens.
+
+enum AiRunStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum AiProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  /// Approved, but the registry's own rules refused it (e.g. payment more than owed).
+  FAILED
+}
+
+/// One question a staff member asked.
+model AiRun {
+  id           String      @id @default(uuid()) @db.Uuid
+  staffId      String      @map("staff_id") @db.Uuid
+  question     String      @db.VarChar(2000)
+  status       AiRunStatus @default(RUNNING)
+  answer       String?
+  error        String?     @db.VarChar(1000)
+  inputTokens  Int         @default(0) @map("input_tokens")
+  outputTokens Int         @default(0) @map("output_tokens")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt   DateTime?   @map("finished_at") @db.Timestamptz(3)
+
+  staff     StaffUser    @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  steps     AiStep[]
+  proposals AiProposal[]
+
+  @@index([staffId, createdAt])
+  @@index([status])
+  @@map("ai_runs")
+}
+
+/// What happened during a run, in order: plain-language progress for the Task page.
+model AiStep {
+  id        String   @id @default(uuid()) @db.Uuid
+  runId     String   @map("run_id") @db.Uuid
+  seq       Int
+  /// coordinator | students | fees | assessments | results
+  agent     String   @db.VarChar(20)
+  /// handoff | lookup | finding | proposal | error
+  kind      String   @db.VarChar(20)
+  text      String   @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  run AiRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, seq])
+  @@map("ai_steps")
+}
+
+/// A change an agent suggested. Nothing happens until staff approve it.
+model AiProposal {
+  id             String           @id @default(uuid()) @db.Uuid
+  runId          String           @map("run_id") @db.Uuid
+  agent          String           @db.VarChar(20)
+  /// change_status | record_payment | release_results
+  action         String           @db.VarChar(40)
+  /// Validated with the same zod schema as the API route, when stored and again when approved.
+  params         Json
+  studentId      String?          @map("student_id") @db.Uuid
+  summary        String           @db.VarChar(500)
+  why            String           @db.VarChar(1000)
+  before         String?          @db.VarChar(200)
+  after          String?          @db.VarChar(200)
+  status         AiProposalStatus @default(PENDING)
+  decidedById    String?          @map("decided_by_id") @db.Uuid
+  decidedAt      DateTime?        @map("decided_at") @db.Timestamptz(3)
+  decisionReason String?          @map("decision_reason") @db.VarChar(500)
+  resultMessage  String?          @map("result_message") @db.VarChar(1000)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  run       AiRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  student   Student?   @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  decidedBy StaffUser? @relation("AiProposalDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([decidedAt])
+  @@map("ai_proposals")
 }

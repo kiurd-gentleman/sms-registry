@@ -12,9 +12,11 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "setup": "prisma migrate deploy && prisma db seed",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "studio": "npm --prefix studio run dev"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@base-ui/react": "^1.9.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",

@@ -57,3 +57,10 @@ next-env.d.ts
 /.windsurf/
 /.agents/
 /skills-lock.json
+
+# Dev Studio (D-089): its local data and each build's docs copy
+/studio/node_modules/
+/studio/.next/
+/studio/.data/
+/studio/next-env.d.ts
+/.studio/

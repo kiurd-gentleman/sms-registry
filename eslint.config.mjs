@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Dev Studio is its own app with its own config (D-089).
+    "studio/**",
   ]),
 ]);
 

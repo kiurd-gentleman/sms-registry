@@ -1,0 +1,14 @@
+# Dev Studio
+
+Local-only development panel for SMS Registry (D-089, D-090 in `../docs/DECISIONS.md`). Describe a change; a planner, coder, tester and docs agent build it on their own branch; you approve the plan and merge.
+
+```bash
+npm --prefix studio install     # once
+npm run studio                  # from the repo root → http://127.0.0.1:4100
+```
+
+- **Claude access:** your Claude Code sign-in on this machine, or `ANTHROPIC_API_KEY` in `studio/.env.local`.
+- **Test database (optional):** `STUDIO_TEST_DATABASE_URL` in `studio/.env.local`, a throwaway database. Without it, DB tests are skipped and migrations can't run.
+- **Guardrails:** `../.devstudio.json` (which files agents may edit and which commands they may run, plus limits). Agents can't edit it.
+- Builds start from the **last commit** of `main`; merging needs a clean `main`. Studio never pushes.
+- Tests: `npm --prefix studio test`.

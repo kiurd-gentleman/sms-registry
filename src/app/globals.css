@@ -5,6 +5,34 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* Agentic UI (D-084): own light/dark palette, scoped to .ag */
+  --color-ag-bg: var(--ag-bg);
+  --color-ag-rail: var(--ag-rail);
+  --color-ag-surface: var(--ag-surface);
+  --color-ag-sunken: var(--ag-sunken);
+  --color-ag-line: var(--ag-line);
+  --color-ag-line2: var(--ag-line2);
+  --color-ag-text: var(--ag-text);
+  --color-ag-muted: var(--ag-muted);
+  --color-ag-accent: var(--ag-accent);
+  --color-ag-on-accent: var(--ag-on-accent);
+  --color-ag-accent-soft: var(--ag-accent-soft);
+  --color-ag-warn: var(--ag-warn);
+  --color-ag-warn-soft: var(--ag-warn-soft);
+  --color-ag-ok: var(--ag-ok);
+  --color-ag-ok-soft: var(--ag-ok-soft);
+  --color-ag-bad: var(--ag-bad);
+  --color-ag-bad-soft: var(--ag-bad-soft);
+  --color-ag-o: var(--ag-o);
+  --color-ag-o-soft: var(--ag-o-soft);
+  --color-ag-s: var(--ag-s);
+  --color-ag-s-soft: var(--ag-s-soft);
+  --color-ag-f: var(--ag-f);
+  --color-ag-f-soft: var(--ag-f-soft);
+  --color-ag-a: var(--ag-a);
+  --color-ag-a-soft: var(--ag-a-soft);
+  --color-ag-r: var(--ag-r);
+  --color-ag-r-soft: var(--ag-r-soft);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter);
@@ -203,4 +231,56 @@
   --ring: var(--portal);
   --band-distinction: #c7861a;
   --radius: 0.875rem;
+}
+
+/* ───────── AI assistant tokens (D-084 names; D-088 maps them to the staff palette below) */
+.ag {
+  --ag-bg: #FAFAF9;
+  --ag-rail: #F4F3F1;
+  --ag-surface: #FFFFFF;
+  --ag-sunken: #F1F0ED;
+  --ag-line: #E8E6E2;
+  --ag-line2: #D6D3CD;
+  --ag-text: #18181B;
+  --ag-muted: #5F5F66;
+  --ag-accent: #2457D6;
+  --ag-on-accent: #FFFFFF;
+  --ag-accent-soft: #EEF3FE;
+  --ag-warn: #9A5200;
+  --ag-warn-soft: #FDF3E4;
+  --ag-ok: #1F7A47;
+  --ag-ok-soft: #EAF5EE;
+  --ag-bad: #B42318;
+  --ag-bad-soft: #FDECEA;
+  --ag-o: #6D4FD0;
+  --ag-o-soft: #F1EDFB;
+  --ag-s: #2457D6;
+  --ag-s-soft: #EEF3FE;
+  --ag-f: #B8650F;
+  --ag-f-soft: #FDF3E4;
+  --ag-a: #0E7C82;
+  --ag-a-soft: #E6F4F4;
+  --ag-r: #2E7D4F;
+  --ag-r-soft: #EAF5EE;
+  color-scheme: light;
+}
+.ag { font-feature-settings: "tnum" 1; }
+.ag :focus-visible { outline: 2px solid var(--ag-accent); outline-offset: 2px; }
+
+/* D-088: inside the staff panel the assistant uses the staff palette (light only). */
+.ag.ag-staff {
+  --ag-bg: var(--canvas);
+  --ag-rail: #ffffff;
+  --ag-surface: #ffffff;
+  --ag-sunken: var(--muted);
+  --ag-line: var(--border);
+  --ag-line2: var(--input);
+  --ag-text: var(--ink);
+  --ag-muted: var(--muted-foreground);
+  --ag-accent: var(--registry);
+  --ag-on-accent: #ffffff;
+  --ag-accent-soft: var(--registry-tint);
+  --ag-warn: var(--warn);
+  --ag-ok: var(--ok);
+  --ag-bad: var(--band-fail);
 }
