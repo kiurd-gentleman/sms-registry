@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CircleAlert, CircleCheck, KeyRound, LoaderCircle } from "lucide-react";
 import { btnPrimary, btnSecondary, field } from "./bits";
 
-type Mode = "api" | "claude_code";
+type Mode = "api" | "claude_code" | "codex";
 export type ConnectionView = {
   mode: Mode;
   keySource: "app" | "env" | null;
@@ -13,8 +14,14 @@ export type ConnectionView = {
   claudeCode: boolean | null;
   /** Last 4 of CLAUDE_CODE_OAUTH_TOKEN in .env (D-143), null when none. */
   tokenLast4: string | null;
+  /** Last 4 of CODEX_API_KEY / CODEX_ACCESS_TOKEN in .env (D-144). */
+  codexKeyLast4: string | null;
+  codexTokenLast4: string | null;
   model: string;
+  codexModel: string | null;
 };
+/** Server-side verdict (aiStatus): whether asking is on right now, and why not. */
+export type ConnectionStatus = { enabled: true } | { enabled: false; why: string };
 
 /*
  * Secret fields are plain text inputs masked with CSS, not type="password" (D-142): Chrome treats a password field
@@ -31,18 +38,22 @@ const secretInput = {
   "data-form-type": "other",
 } as const;
 const masked = "[-webkit-text-security:disc]";
+const code = "rounded bg-ag-sunken px-1 font-mono text-[12.5px]";
+/** Destructive variant of btnSecondary: red text, red-tint hover (DESIGN.md: destructive is a tint, never solid red). */
+const btnRemove = btnSecondary.replace("text-ag-text", "text-ag-bad").replace("hover:bg-ag-sunken", "hover:bg-ag-bad-soft");
 
+/** The three ways to reach an AI, in plain words (D-093, D-144, D-146). Most likely first. */
 const OPTIONS: { mode: Mode; title: string; body: string }[] = [
-  { mode: "api", title: "API key", body: "Uses an Anthropic API key. Questions are billed to that key's account. Works wherever the Registry runs." },
-  { mode: "claude_code", title: "Claude Code", body: "Uses the Claude Code sign-in on the computer the Registry runs on. Meant for running it on your own computer." },
+  { mode: "claude_code", title: "Claude subscription", body: "Uses a Claude Pro or Max plan through Claude Code. No charge per question." },
+  { mode: "api", title: "Claude API key", body: "Pay per question through an Anthropic account." },
+  { mode: "codex", title: "OpenAI Codex", body: "Uses OpenAI instead of Claude, with an OpenAI API key or a ChatGPT plan." },
 ];
+const NAME: Record<Mode, string> = { claude_code: "Claude subscription", api: "Claude API key", codex: "OpenAI Codex" };
 
-/** Connection card on AI assistant → Settings (D-093). Pick API key or Claude Code; the active one answers questions. */
-export function ConnectionSettings({ initial }: { initial: ConnectionView }) {
+/** Connection card on AI assistant → Settings (D-093, redesigned D-146). One list; setup opens under the chosen option. */
+export function ConnectionSettings({ initial, status }: { initial: ConnectionView; status: ConnectionStatus }) {
   const router = useRouter();
   const [view, setView] = useState(initial);
-  const [key, setKey] = useState("");
-  const [token, setToken] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -54,7 +65,7 @@ export function ConnectionSettings({ initial }: { initial: ConnectionView }) {
     try {
       const res = await fetch("/api/ai/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.fields?.apiKey ?? data.error?.fields?.token ?? data.error?.message ?? "Couldn't save.");
+      if (!res.ok) throw new Error(data.error?.fields?.apiKey ?? data.error?.fields?.token ?? data.error?.fields?.key ?? data.error?.message ?? "Couldn't save.");
       setView(data);
       router.refresh();
       return true;
@@ -74,7 +85,7 @@ export function ConnectionSettings({ initial }: { initial: ConnectionView }) {
       const res = await fetch("/api/ai/settings/test", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message ?? "Test failed.");
-      setTest(data.ok ? { ok: true, text: `Working. Claude replied “${data.reply}”.` } : { ok: false, text: data.error });
+      setTest(data.ok ? { ok: true, text: `It works. The AI replied “${data.reply}”.` } : { ok: false, text: data.error });
     } catch (e) {
       setTest({ ok: false, text: e instanceof Error ? e.message : "Test failed." });
     } finally {
@@ -82,96 +93,284 @@ export function ConnectionSettings({ initial }: { initial: ConnectionView }) {
     }
   }
 
-  const keyLine =
-    view.savedKeyUnreadable ? "The saved key can't be read any more (the server secret changed). Save it again."
-    : view.keySource === "app" ? `Saved here · ends ••••${view.keyLast4}`
-    : view.keySource === "env" ? `From the server's settings file (.env) · ends ••••${view.keyLast4}`
-    : "No key yet.";
-  const ccLine =
-    view.tokenLast4 ? `Token in .env · ends ••••${view.tokenLast4}`
-    : view.claudeCode === true ? "Signed in on this computer."
-    : view.claudeCode === false ? "Not signed in. Paste a token below."
-    : "Can't check the sign-in on this computer. Use Test connection.";
+  const ready: Record<Mode, boolean> = {
+    claude_code: view.claudeCode !== false,
+    api: !!view.keySource && !view.savedKeyUnreadable,
+    codex: !!(view.codexKeyLast4 || view.codexTokenLast4),
+  };
+  const needs: Record<Mode, string> = { claude_code: "Needs a token", api: "Needs a key", codex: "Needs a key or token" };
+  const model = view.mode === "codex" ? (view.codexModel ?? "Codex's default model") : view.model;
 
   return (
-    <div className="mt-3 flex flex-col gap-3">
-      <div role="radiogroup" aria-label="How the agents reach Claude" className="grid gap-3 md:grid-cols-2">
-        {OPTIONS.map((o) => {
-          const active = view.mode === o.mode;
-          return (
-            <button
-              key={o.mode}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              disabled={busy !== null}
-              onClick={() => !active && patch({ action: "mode", mode: o.mode }, `mode-${o.mode}`)}
-              className={`flex flex-col items-start gap-1.5 rounded-xl border p-4 text-left transition-colors disabled:cursor-wait ${active ? "border-ag-accent bg-ag-accent-soft" : "border-ag-line2 hover:bg-ag-sunken"}`}
-            >
-              <span className="flex w-full items-center gap-2">
-                <span aria-hidden className={`flex size-4 items-center justify-center rounded-full border-2 ${active ? "border-ag-accent" : "border-ag-line2"}`}>
-                  {active && <span className="size-2 rounded-full bg-ag-accent" />}
-                </span>
-                <span className="text-[15px] font-semibold">{o.title}</span>
-                {active && <span className="ml-auto rounded-full bg-ag-accent px-2 py-0.5 text-[11px] font-bold text-ag-on-accent">Active</span>}
-                {busy === `mode-${o.mode}` && <span className="ml-auto text-[12px] text-ag-muted">Saving…</span>}
-              </span>
-              <span className="text-[13px] text-ag-muted">{o.body}</span>
-              <span className={`text-[13px] font-medium ${(o.mode === "api" ? view.keySource && !view.savedKeyUnreadable : view.claudeCode !== false) ? "text-ag-ok" : "text-ag-warn"}`}>
-                {o.mode === "api" ? keyLine : ccLine}
-              </span>
-            </button>
-          );
-        })}
+    <div className="mt-4 flex flex-col gap-5">
+      {/* 1. Is it working? */}
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl px-4 py-3 ${status.enabled ? "bg-ag-ok-soft" : "bg-ag-warn-soft"}`}>
+        <div className="flex min-w-0 flex-[1_1_320px] items-start gap-2.5">
+          {status.enabled ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-ag-ok" aria-hidden /> : <CircleAlert className="mt-0.5 size-5 shrink-0 text-ag-warn" aria-hidden />}
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold text-ag-text">{status.enabled ? `Connected through ${NAME[view.mode]}` : "Not connected"}</p>
+            <p className="text-[13px] text-ag-muted">{status.enabled ? (
+                <>
+                  Model: <span className="tabular-nums">{model}</span>
+                </>
+              ) : !ready[view.mode] ? (
+                `Finish setting up ${NAME[view.mode]} below, or choose another option.`
+              ) : (
+                status.why
+              )}</p>
+          </div>
+        </div>
+        <button type="button" disabled={busy !== null} onClick={runTest} className={`${btnSecondary} gap-2 bg-ag-surface`}>
+          {busy === "test" && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+          {busy === "test" ? "Testing…" : "Test connection"}
+        </button>
+        {test && <p role="status" className={`w-full text-[14px] font-medium ${test.ok ? "text-ag-ok" : "text-ag-bad"}`}>{test.text}</p>}
       </div>
 
-      {view.mode === "claude_code" ? (
+      {/* 2. Which AI answers questions */}
+      <fieldset className="min-w-0">
+        <legend className="text-[15px] font-semibold text-ag-text">Which AI answers questions</legend>
+        <p className="text-[13px] text-ag-muted">Choosing one switches to it straight away. Only one is used at a time.</p>
+        <div role="radiogroup" aria-label="Which AI answers questions" className="mt-2.5 divide-y divide-ag-line overflow-hidden rounded-xl border border-ag-line">
+          {OPTIONS.map((o) => {
+            const active = view.mode === o.mode;
+            return (
+              <div key={o.mode} className={active ? "bg-ag-accent-soft" : undefined}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={busy !== null && !active}
+                  onClick={() => !active && patch({ action: "mode", mode: o.mode }, `mode-${o.mode}`)}
+                  className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors disabled:cursor-wait ${active ? "cursor-default" : "hover:bg-ag-sunken"}`}
+                >
+                  <span aria-hidden className={`mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full border-2 ${active ? "border-ag-accent" : "border-ag-line2"}`}>
+                    {active && <span className="size-2 rounded-full bg-ag-accent" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {/* Chip sits beside the name and wraps under it on narrow screens, so the description keeps full width. */}
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <span className="text-[15px] font-semibold text-ag-text">{o.title}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[12px] font-medium ${ready[o.mode] ? "bg-ag-ok-soft text-ag-ok" : "bg-ag-warn-soft text-ag-warn"}`}>
+                        {busy === `mode-${o.mode}` ? "Switching…" : ready[o.mode] ? (active ? "In use" : "Ready") : needs[o.mode]}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-[13px] text-ag-muted">{o.body}</span>
+                  </span>
+                </button>
+
+                {/* 3. Setup for the chosen option, right under it */}
+                {active && (
+                  <div className="flex flex-col gap-4 border-t border-ag-line bg-ag-surface px-4 py-4 sm:pl-[46px]">
+                    {o.mode === "claude_code" && <ClaudeSubscriptionSetup view={view} busy={busy} patch={patch} />}
+                    {o.mode === "api" && <ClaudeKeySetup view={view} busy={busy} patch={patch} />}
+                    {o.mode === "codex" && <CodexSetup view={view} busy={busy} patch={patch} />}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      {error && <p role="alert" className="text-[14px] font-medium text-ag-bad">{error}</p>}
+    </div>
+  );
+}
+
+type SetupProps = { view: ConnectionView; busy: string | null; patch: (body: object, what: string) => Promise<boolean> };
+
+function ClaudeSubscriptionSetup({ view, busy, patch }: SetupProps) {
+  return (
+    <>
+      {!view.tokenLast4 && view.claudeCode === true && (
+        <p className="text-[14px] text-ag-text">Claude Code is already signed in on the server computer, so there&apos;s nothing to add. A token is only needed when the Registry runs somewhere else, for example in Docker.</p>
+      )}
+      <Secret
+        id="ai-token"
+        label="Claude Code token"
+        saved={view.tokenLast4}
+        savedText="Token saved"
+        placeholder="sk-ant-oat…"
+        busy={busy}
+        actions={{ save: "saveToken", remove: "removeToken" }}
+        onSave={(v) => patch({ action: "saveToken", token: v }, "saveToken")}
+        onRemove={() => patch({ action: "removeToken" }, "removeToken")}
+      />
+      <Steps title="How to get a token">
+        <li>On a computer where Claude Code is installed, open a terminal and run <code className={code}>claude setup-token</code>.</li>
+        <li>Approve the request in the browser window that opens.</li>
+        <li>Copy the token it shows (it starts with <code className={code}>sk-ant-oat</code>) and paste it above.</li>
+      </Steps>
+      <Technical>
+        Saved to the server&apos;s <code className={code}>.env</code> file as <code className={code}>CLAUDE_CODE_OAUTH_TOKEN</code> and used straight away, no restart. It&apos;s never shown again after saving.
+      </Technical>
+    </>
+  );
+}
+
+function ClaudeKeySetup({ view, busy, patch }: SetupProps) {
+  return (
+    <>
+      {view.keySource === "env" && (
+        <p className="text-[14px] text-ag-text">
+          A key ending <span className="font-mono tabular-nums">••••{view.keyLast4}</span> is set on the server. Saving one here replaces it for the assistant.
+        </p>
+      )}
+      {view.savedKeyUnreadable && <p className="text-[14px] text-ag-warn">The saved key can&apos;t be read any more because the server&apos;s secret changed. Save it again.</p>}
+      <Secret
+        id="ai-key"
+        label="Anthropic API key"
+        saved={view.keySource === "app" ? view.keyLast4 : null}
+        savedText="Key saved"
+        placeholder="sk-ant-api…"
+        busy={busy}
+        actions={{ save: "saveKey", remove: "removeKey" }}
+        onSave={(v) => patch({ action: "saveKey", apiKey: v }, "saveKey")}
+        onRemove={() => patch({ action: "removeKey" }, "removeKey")}
+      />
+      <Steps title="How to get a key">
+        <li>Sign in at <span className="font-medium">console.anthropic.com</span> and open <span className="font-medium">API keys</span>.</li>
+        <li>Create a key and paste it above. Questions are billed to that account.</li>
+      </Steps>
+      <Technical>
+        Stored encrypted in the Registry&apos;s database and never shown again. A key saved here is used instead of <code className={code}>ANTHROPIC_API_KEY</code> in <code className={code}>.env</code>.
+      </Technical>
+    </>
+  );
+}
+
+function CodexSetup({ view, busy, patch }: SetupProps) {
+  return (
+    <>
+      <p className="text-[14px] text-ag-text">
+        Add <span className="font-semibold">one</span> of these. If both are saved, the API key is used.
+      </p>
+      <Secret
+        id="codex-key"
+        label="OpenAI API key"
+        hint="Pay per question. From platform.openai.com → API keys."
+        saved={view.codexKeyLast4}
+        savedText="Key saved"
+        placeholder="sk-…"
+        busy={busy}
+        actions={{ save: "saveCodexKey", remove: "removeCodexKey" }}
+        onSave={(v) => patch({ action: "saveCodexKey", key: v }, "saveCodexKey")}
+        onRemove={() => patch({ action: "removeCodexKey" }, "removeCodexKey")}
+      />
+      <Secret
+        id="codex-token"
+        label="Codex access token"
+        hint="Uses a ChatGPT plan. On business plans an admin may need to allow access tokens."
+        saved={view.codexTokenLast4}
+        savedText="Token saved"
+        placeholder="Access token"
+        busy={busy}
+        actions={{ save: "saveCodexToken", remove: "removeCodexToken" }}
+        onSave={(v) => patch({ action: "saveCodexToken", token: v }, "saveCodexToken")}
+        onRemove={() => patch({ action: "removeCodexToken" }, "removeCodexToken")}
+      />
+      <Technical>
+        Saved to the server&apos;s <code className={code}>.env</code> file as <code className={code}>CODEX_API_KEY</code> / <code className={code}>CODEX_ACCESS_TOKEN</code> and used straight away. Model: {view.codexModel ?? "Codex's default"}; change it with{" "}
+        <code className={code}>AI_CODEX_MODEL</code>.
+      </Technical>
+    </>
+  );
+}
+
+/**
+ * One secret. Saved: a calm "Token saved · ends ••••1234" line with Replace and Remove. The input appears only when
+ * nothing is saved or the user picks Replace, so there's never a greyed-out button next to an empty box.
+ */
+function Secret(p: {
+  id: string;
+  label: string;
+  hint?: string;
+  saved: string | null;
+  savedText: string;
+  placeholder: string;
+  busy: string | null;
+  actions: { save: string; remove: string };
+  onSave: (value: string) => Promise<boolean>;
+  onRemove: () => Promise<boolean>;
+}) {
+  const [value, setValue] = useState("");
+  const [editing, setEditing] = useState(false);
+  const showInput = !p.saved || editing;
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {showInput ? (
+        <label htmlFor={p.id} className="text-[14px] font-semibold text-ag-text">
+          {p.label}
+        </label>
+      ) : (
+        <p className="text-[14px] font-semibold text-ag-text">{p.label}</p>
+      )}
+      {p.hint && <p className="-mt-1 text-[13px] text-ag-muted">{p.hint}</p>}
+      {showInput ? (
         <form
-          className="flex flex-col gap-2 rounded-xl border border-ag-line p-4"
+          className="flex flex-wrap gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await patch({ action: "saveToken", token }, "saveToken")) setToken("");
+            if (await p.onSave(value)) {
+              setValue("");
+              setEditing(false);
+            }
           }}
         >
-          <label htmlFor="ai-token" className="text-[14px] font-semibold">Claude Code token <span className="font-normal text-ag-muted">(optional)</span></label>
-          <p className="text-[13px] text-ag-muted">
-            Needed only where this computer&apos;s Claude Code sign-in can&apos;t be seen, e.g. when the Registry runs in Docker.
-            Run <code className="rounded bg-ag-sunken px-1">claude setup-token</code> in a terminal on your computer, approve it in the browser, and paste the token it prints (starts with <code className="rounded bg-ag-sunken px-1">sk-ant-oat</code>).
-            It uses your Claude subscription. It&apos;s saved to the server&apos;s <code className="rounded bg-ag-sunken px-1">.env</code> file as <code className="rounded bg-ag-sunken px-1">CLAUDE_CODE_OAUTH_TOKEN</code>, works straight away (no restart) and is never shown here again.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <input id="ai-token" name="claude-code-token" {...secretInput} value={token} onChange={(e) => setToken(e.target.value)} placeholder="sk-ant-oat…" className={`${field} ${masked} min-w-0 flex-[1_1_280px]`} />
-            <button type="submit" disabled={busy !== null || token.trim().length === 0} className={btnPrimary}>{busy === "saveToken" ? "Saving…" : view.tokenLast4 ? "Replace token" : "Save token"}</button>
-            {view.tokenLast4 && (
-              <button type="button" disabled={busy !== null} onClick={() => patch({ action: "removeToken" }, "removeToken")} className={btnSecondary}>{busy === "removeToken" ? "Removing…" : "Remove token"}</button>
-            )}
-          </div>
+          <input id={p.id} name={p.id} {...secretInput} value={value} onChange={(e) => setValue(e.target.value)} placeholder={p.placeholder} className={`${field} ${masked} min-w-0 flex-[1_1_280px]`} />
+          <button type="submit" disabled={p.busy !== null || value.trim().length === 0} className={btnPrimary}>
+            {p.busy === p.actions.save ? "Saving…" : "Save"}
+          </button>
+          {editing && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(false);
+                setValue("");
+              }}
+              className={btnSecondary}
+            >
+              Cancel
+            </button>
+          )}
         </form>
       ) : (
-      <form
-        className="flex flex-col gap-2 rounded-xl border border-ag-line p-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (await patch({ action: "saveKey", apiKey: key }, "saveKey")) setKey("");
-        }}
-      >
-        <label htmlFor="ai-key" className="text-[14px] font-semibold">API key</label>
-        <p className="text-[13px] text-ag-muted">Paste a key from console.anthropic.com. It&apos;s stored encrypted and never shown again. A key saved here is used instead of the one in .env.</p>
-        <div className="flex flex-wrap gap-2">
-          <input id="ai-key" name="anthropic-api-key" {...secretInput} value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-api…" className={`${field} ${masked} min-w-0 flex-[1_1_280px]`} />
-          <button type="submit" disabled={busy !== null || key.trim().length === 0} className={btnPrimary}>{busy === "saveKey" ? "Saving…" : view.keySource === "app" ? "Replace key" : "Save key"}</button>
-          {view.keySource === "app" && (
-            <button type="button" disabled={busy !== null} onClick={() => patch({ action: "removeKey" }, "removeKey")} className={btnSecondary}>{busy === "removeKey" ? "Removing…" : "Remove saved key"}</button>
-          )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {/* Full width on phones (buttons wrap below), shares the row from sm up. */}
+          <span className="flex w-full min-w-0 items-center gap-2 text-[14px] text-ag-text sm:w-auto sm:flex-1">
+            <KeyRound className="size-4 shrink-0 text-ag-ok" aria-hidden />
+            <span className="min-w-0">
+              {p.savedText} · ends <span className="font-mono whitespace-nowrap tabular-nums">••••{p.saved}</span>
+            </span>
+          </span>
+          <button type="button" disabled={p.busy !== null} onClick={() => setEditing(true)} className={btnSecondary}>
+            Replace
+          </button>
+          <button type="button" disabled={p.busy !== null} onClick={p.onRemove} className={btnRemove}>
+            {p.busy === p.actions.remove ? "Removing…" : "Remove"}
+          </button>
         </div>
-      </form>
       )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={busy !== null} onClick={runTest} className={btnSecondary}>{busy === "test" ? "Testing…" : `Test connection (${OPTIONS.find((o) => o.mode === view.mode)!.title})`}</button>
-        {test && <span role="status" className={`text-[14px] font-medium ${test.ok ? "text-ag-ok" : "text-ag-bad"}`}>{test.ok ? "● " : "● "}{test.text}</span>}
-        {error && <span role="alert" className="text-[14px] font-medium text-ag-bad">{error}</span>}
-      </div>
     </div>
+  );
+}
+
+function Steps({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="text-[14px]">
+      <summary className="w-fit cursor-pointer font-medium text-ag-accent hover:underline">{title}</summary>
+      <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-ag-text">{children}</ol>
+    </details>
+  );
+}
+
+function Technical({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="text-[13px] text-ag-muted">
+      <summary className="w-fit cursor-pointer hover:text-ag-text">Technical details</summary>
+      <p className="mt-1.5 max-w-[75ch]">{children}</p>
+    </details>
   );
 }

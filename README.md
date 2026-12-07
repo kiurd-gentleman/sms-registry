@@ -125,6 +125,8 @@ For a production build instead of dev mode: `npm run build && npm start`.
 | `CLAUDE_CODE_OAUTH_TOKEN` | no | Dev Studio in Docker with your Claude subscription (`claude setup-token`) instead of an API key |
 | `ANTHROPIC_API_KEY` | no | Fallback key for the AI assistant. Staff can instead save a key (stored encrypted) or switch to **Claude Code** (the server computer's Claude Code sign-in) in AI assistant → Settings |
 | `AI_ENABLED` | no (true) | `"false"` switches asking the AI assistant off |
+| `CODEX_API_KEY` / `CODEX_ACCESS_TOKEN` | no | Optional **Codex (OpenAI)** connection for the AI assistant: an OpenAI API key, or a Codex access token for a ChatGPT plan. Easiest to set in AI assistant → Settings → Codex (writes `.env`, no restart) |
+| `AI_CODEX_MODEL` | no (Codex default) | Model Codex uses |
 
 `.env` is gitignored. Only `.env.example` is committed.
 

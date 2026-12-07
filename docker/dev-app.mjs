@@ -27,10 +27,23 @@ if (!fs.existsSync(".env")) {
 //    so these are Linux builds and never mix with a Windows/macOS node_modules on the host).
 const lockHash = createHash("sha256").update(fs.readFileSync("package-lock.json")).digest("hex");
 const marker = "node_modules/.docker-lock-hash";
+// The AI programs are large "optional" downloads; if one times out, npm skips it WITHOUT failing (D-144).
+// Check they are really there; retry once; otherwise warn and don't mark the install done, so the next start retries.
+const arch = process.arch === "arm64" ? "arm64" : "x64";
+const nativePrograms = [`node_modules/@anthropic-ai/claude-agent-sdk-linux-${arch}`, `node_modules/@openai/codex-linux-${arch}`];
+const missingPrograms = () => nativePrograms.filter((p) => !fs.existsSync(p));
 if (!fs.existsSync(marker) || fs.readFileSync(marker, "utf8") !== lockHash) {
   log("Installing packages (npm ci)...");
   run("npm", ["ci", "--no-audit", "--no-fund"]); // postinstall also runs `prisma generate`
-  fs.writeFileSync(marker, lockHash);
+  if (missingPrograms().length) {
+    log(`Retrying: these didn't install (download timeout?): ${missingPrograms().join(", ")}`);
+    run("npm", ["ci", "--no-audit", "--no-fund"]);
+  }
+  if (missingPrograms().length) {
+    log(`WARNING: still missing ${missingPrograms().join(", ")}. The AI assistant can't use that connection; restart the app container to retry.`);
+  } else {
+    fs.writeFileSync(marker, lockHash);
+  }
 } else {
   log("Packages up to date.");
   run("npx", ["prisma", "generate"]); // cheap; keeps the client in step with schema.prisma

@@ -38,6 +38,10 @@ services:
       APP_LOCALE: ${APP_LOCALE:-en-GB}
       UPLOAD_DIR: ./uploads
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      CODEX_API_KEY: ${CODEX_API_KEY:-} # Codex (D-144); no .env inside this image, so pass them in
+      CODEX_ACCESS_TOKEN: ${CODEX_ACCESS_TOKEN:-}
+      AI_CODEX_MODEL: ${AI_CODEX_MODEL:-}
       AI_ENABLED: ${AI_ENABLED:-true}
     volumes:
       - sms-uploads:/app/uploads # submitted files survive container rebuilds

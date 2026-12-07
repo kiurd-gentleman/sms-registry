@@ -5,7 +5,7 @@ import { requireStaff } from "@/lib/session";
 import { getConnection } from "@/server/ai/connection";
 import { engineFor, testEngine } from "@/server/ai/engine";
 
-const schema = z.object({ mode: z.enum(["api", "claude_code"]).optional() });
+const schema = z.object({ mode: z.enum(["api", "claude_code", "codex"]).optional() });
 
 /** One tiny round trip through a connection (the active one unless `mode` is given), to check it works. */
 export const POST = handle(async (req: Request) => {
@@ -14,5 +14,5 @@ export const POST = handle(async (req: Request) => {
   const c = await getConnection();
   const m = mode ?? c.mode;
   if (m === "api" && !c.apiKey) return ok({ ok: false, error: "No API key saved yet." });
-  return ok(await testEngine(engineFor(m, c.apiKey, c.ccToken)));
+  return ok(await testEngine(engineFor(m, c)));
 });

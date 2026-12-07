@@ -13,12 +13,13 @@ import { AppError } from "@/lib/errors";
 // question. "api" = Anthropic API key (saved here encrypted, or ANTHROPIC_API_KEY in .env). "claude_code" =
 // the Claude Code sign-in of the computer the server runs on (Claude Agent SDK). Stored in app_settings["ai"].
 
-export type AiMode = "api" | "claude_code";
-export const AI_MODES: Record<AiMode, string> = { api: "API key", claude_code: "Claude Code" };
+export type AiMode = "api" | "claude_code" | "codex";
+export const AI_MODES: Record<AiMode, string> = { api: "API key", claude_code: "Claude Code", codex: "Codex" };
+const MODES = ["api", "claude_code", "codex"] as const;
 
 const KEY = "ai";
 const stored = z.object({
-  mode: z.enum(["api", "claude_code"]).default("api"),
+  mode: z.enum(MODES).default("api"),
   apiKeyEnc: z.string().optional(),
   apiKeyLast4: z.string().optional(),
   /** Old place for the Claude Code token (D-142). Since D-143 it lives in .env; this is only cleared, never read. */
@@ -79,7 +80,17 @@ export async function getConnection() {
     /** Claude Code token (D-143): CLAUDE_CODE_OAUTH_TOKEN, read from .env on every call. */
     ccToken: token,
     tokenLast4: token ? token.slice(-4) : null,
+    /** Codex (D-144): OpenAI API key and/or Codex access token, from .env on every call. The key wins if both are set. */
+    codexApiKey: envSecret(CODEX_KEY_VAR),
+    codexAccessToken: envSecret(CODEX_TOKEN_VAR),
   };
+}
+
+const CODEX_KEY_VAR = "CODEX_API_KEY";
+const CODEX_TOKEN_VAR = "CODEX_ACCESS_TOKEN";
+/** A secret kept in .env: the file's line if there is one ("" = none), else the process environment. */
+function envSecret(name: string): string | null {
+  return (readEnvValue(name) ?? process.env[name]) || null;
 }
 
 /**
@@ -88,8 +99,7 @@ export async function getConnection() {
  * whatever the process was started with (e.g. Docker passing it in).
  */
 export function claudeCodeToken(): string | null {
-  const fromFile = readEnvValue(TOKEN_VAR);
-  return (fromFile ?? process.env[TOKEN_VAR]) || null;
+  return envSecret(TOKEN_VAR);
 }
 const TOKEN_VAR = "CLAUDE_CODE_OAUTH_TOKEN";
 
@@ -115,7 +125,10 @@ export async function aiStatus(): Promise<AiStatus> {
   if (c.mode === "claude_code" && claudeCodeSignedIn(!!c.ccToken) === false) {
     return { enabled: false, mode: c.mode, why: "Claude Code isn't signed in. Paste a token from `claude setup-token` in AI assistant → Settings, or switch to an API key." };
   }
-  return { enabled: true, mode: c.mode, model: aiConfig.model };
+  if (c.mode === "codex" && !c.codexApiKey && !c.codexAccessToken) {
+    return { enabled: false, mode: c.mode, why: "Codex has no OpenAI API key or Codex access token yet. Add one under Codex in AI assistant → Settings." };
+  }
+  return { enabled: true, mode: c.mode, model: c.mode === "codex" ? (aiConfig.codexModel ?? "Codex default model") : aiConfig.model };
 }
 
 /** What the Settings page may show: no key, only where it comes from and its last 4 characters. */
@@ -124,7 +137,8 @@ export async function connectionView() {
   return {
     mode: c.mode, keySource: c.keySource, keyLast4: c.keyLast4, savedKeyUnreadable: c.savedKeyUnreadable,
     claudeCode: claudeCodeSignedIn(!!c.ccToken), tokenLast4: c.tokenLast4,
-    model: aiConfig.model,
+    codexKeyLast4: c.codexApiKey?.slice(-4) ?? null, codexTokenLast4: c.codexAccessToken?.slice(-4) ?? null,
+    model: aiConfig.model, codexModel: aiConfig.codexModel ?? null,
   };
 }
 
@@ -133,8 +147,13 @@ export const CLAUDE_TOKEN_NOT_API_KEY =
 export const NOT_A_CLAUDE_TOKEN =
   "That isn't a Claude Code token. Run `claude setup-token` in a terminal on your computer and paste the token it prints (it starts with sk-ant-oat). For an API key, choose API key above.";
 
+export const NOT_AN_OPENAI_KEY =
+  "That isn't an OpenAI API key. Keys come from platform.openai.com and start with sk- (Anthropic keys go under API key, Claude Code tokens under Claude Code).";
+export const NOT_A_CODEX_TOKEN =
+  "That doesn't look like a Codex access token. Paste the access token for your ChatGPT plan (letters, digits, dots, dashes); an OpenAI API key (sk-…) goes in the API key field above.";
+
 export const updateSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("mode"), mode: z.enum(["api", "claude_code"]) }),
+  z.object({ action: z.literal("mode"), mode: z.enum(MODES) }),
   z.object({
     action: z.literal("saveKey"),
     apiKey: z.string().trim().min(20, "That doesn't look like a full API key.").max(300).regex(/^\S+$/, "The key can't contain spaces.")
@@ -148,7 +167,26 @@ export const updateSchema = z.discriminatedUnion("action", [
     token: z.string().trim().max(500).regex(/^\S+$/, "The token can't contain spaces.").refine((t) => /^sk-ant-oat[A-Za-z0-9_-]{20,}$/.test(t), NOT_A_CLAUDE_TOKEN),
   }),
   z.object({ action: z.literal("removeToken") }),
+  // Codex (D-144). Strict charsets: both values are written into .env.
+  z.object({
+    action: z.literal("saveCodexKey"),
+    key: z.string().trim().max(500).refine((k) => /^sk-[A-Za-z0-9_-]{20,}$/.test(k) && !k.startsWith("sk-ant-"), NOT_AN_OPENAI_KEY),
+  }),
+  z.object({ action: z.literal("removeCodexKey") }),
+  z.object({
+    action: z.literal("saveCodexToken"),
+    token: z.string().trim().max(8000).refine((t) => /^[A-Za-z0-9._-]{20,}$/.test(t) && !t.startsWith("sk-"), NOT_A_CODEX_TOKEN),
+  }),
+  z.object({ action: z.literal("removeCodexToken") }),
 ]);
+
+function saveEnvSecret(name: string, value: string) {
+  try {
+    writeEnvValue(name, value);
+  } catch (e) {
+    throw new AppError(500, "ENV_NOT_WRITABLE", `Couldn't save to the server's .env file (${e instanceof Error ? e.message : "write failed"}). Add ${name} to .env by hand instead.`);
+  }
+}
 
 export async function updateConnection(input: z.infer<typeof updateSchema>, staffId: string) {
   const s = await read();
@@ -158,15 +196,18 @@ export async function updateConnection(input: z.infer<typeof updateSchema>, staf
     await write({ ...s, apiKeyEnc: encrypt(input.apiKey), apiKeyLast4: input.apiKey.slice(-4) }, staffId, "ai.api_key_saved", { last4: input.apiKey.slice(-4) });
   } else if (input.action === "removeKey") {
     if (s.apiKeyEnc) await write({ ...s, apiKeyEnc: undefined, apiKeyLast4: undefined }, staffId, "ai.api_key_removed", {});
+  } else if (input.action === "saveCodexKey" || input.action === "removeCodexKey" || input.action === "saveCodexToken" || input.action === "removeCodexToken") {
+    // D-144: Codex credentials live in .env like the Claude Code token (D-143): saved = value, removed = "".
+    const isKey = input.action === "saveCodexKey" || input.action === "removeCodexKey";
+    const value = input.action === "saveCodexKey" ? input.key : input.action === "saveCodexToken" ? input.token : "";
+    saveEnvSecret(isKey ? CODEX_KEY_VAR : CODEX_TOKEN_VAR, value);
+    const what = isKey ? "codex_api_key" : "codex_access_token";
+    await write(s, staffId, `ai.${what}_${value ? "saved" : "removed"}`, value ? { last4: value.slice(-4), where: ".env" } : { where: ".env" });
   } else {
     // D-143: the token goes to .env (CLAUDE_CODE_OAUTH_TOKEN). Removing writes an empty value, which means "none"
     // for both the app and Dev Studio, even when Docker started them with an older token.
     const value = input.action === "saveToken" ? input.token : "";
-    try {
-      writeEnvValue(TOKEN_VAR, value);
-    } catch (e) {
-      throw new AppError(500, "ENV_NOT_WRITABLE", `Couldn't save the token to the server's .env file (${e instanceof Error ? e.message : "write failed"}). Add CLAUDE_CODE_OAUTH_TOKEN to .env by hand instead.`);
-    }
+    saveEnvSecret(TOKEN_VAR, value);
     // Audit holds the last 4 only; any copy left in the database by D-142 is cleared.
     await write({ ...s, ccTokenEnc: undefined, ccTokenLast4: undefined }, staffId, input.action === "saveToken" ? "ai.claude_token_saved" : "ai.claude_token_removed", input.action === "saveToken" ? { last4: value.slice(-4), where: ".env" } : { where: ".env" });
   }

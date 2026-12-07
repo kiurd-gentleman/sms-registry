@@ -2,6 +2,8 @@
 // decisions still work, only asking new questions is switched off.
 export const aiConfig = {
   model: process.env.AI_MODEL ?? "claude-opus-5-5",
+  /** Codex model (D-144). Unset = Codex's own default for the signed-in account. */
+  codexModel: process.env.AI_CODEX_MODEL || undefined,
   /** Most hand-offs from the coordinator to specialist agents per question. */
   maxHandoffs: 6,
   /** Most model turns per specialist (each turn may look several things up). */
