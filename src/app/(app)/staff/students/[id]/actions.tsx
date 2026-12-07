@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CheckCircle2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -217,7 +218,11 @@ export function FeeChange({ studentId, currentYearId, options, charged, money }:
   );
 }
 
-export function ReleaseControls({ studentId, draft, published, withheld, overdueFees }: { studentId: string; draft: number; published: number; withheld: number; overdueFees: boolean }) {
+/**
+ * Publish / withhold a student's results. `compact` (Results list, D-124): one-line fee warning, small buttons,
+ * and a "Nothing to publish" note instead of a greyed-out Publish button.
+ */
+export function ReleaseControls({ studentId, draft, published, withheld, overdueFees, compact = false }: { studentId: string; draft: number; published: number; withheld: number; overdueFees: boolean; compact?: boolean }) {
   const { call, pending, error, setError } = useApi();
   const [mode, setMode] = useState<"idle" | "withhold">("idle");
   const [done, setDone] = useState<string | null>(null);
@@ -231,12 +236,18 @@ export function ReleaseControls({ studentId, draft, published, withheld, overdue
   }
   return (
     <div className="grid gap-3">
-      {overdueFees && canPublish && (
+      {overdueFees && canPublish && (compact ? (
+        <p className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300"><TriangleAlert className="size-3.5 shrink-0" aria-hidden />Overdue fees: policy may require withholding.</p>
+      ) : (
         <p className="rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">This student has overdue fees. Registry policy may require withholding results.</p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={!canPublish || pending} onClick={() => publish(false)}>Publish results</Button>
-        <Button variant="outline" disabled={!canWithhold || pending} onClick={() => { setError(null); setMode("withhold"); }}>Withhold results</Button>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {compact && !canPublish ? (
+          <span className="inline-flex h-8 items-center gap-1.5 px-1 text-sm text-muted-foreground"><CheckCircle2 className="size-4 text-emerald-600" aria-hidden />Nothing to publish</span>
+        ) : (
+          <Button size={compact ? "sm" : "default"} disabled={!canPublish || pending} onClick={() => publish(false)}>Publish results</Button>
+        )}
+        {(!compact || canWithhold) && <Button size={compact ? "sm" : "default"} variant="outline" disabled={!canWithhold || pending} onClick={() => { setError(null); setMode("withhold"); }}>Withhold results</Button>}
       </div>
       {error?.code === "OVERDUE_FEES" ? (
         <div className="grid gap-2 rounded-md border border-amber-500/40 p-3 text-sm">
