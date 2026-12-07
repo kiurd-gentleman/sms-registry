@@ -2,6 +2,7 @@
 _Overwrite, don't append. Last update: 2026-12-07._
 
 ## Status: core brief implemented and verified ✅
+- **Docs moved into the repo (D-136)**: `student-management-system/docs/` is the only copy, committed (e098289) + linked from README; `.idea/` untracked; Dev Studio `docsDir` → `docs`. Pending: user deletes the old workspace-root `docs/` (delete was permission-blocked for Claude). Fees/Results/Student record redesigns (D-123–D-126) committed + pushed (a845584).
 - **PRODUCT.md (D-127) + DESIGN.md/.impeccable/design.json (D-128)** written at workspace root via `/impeccable init` + `document`. Next design step: `/impeccable critique` on a surface.
 - **Landing width, icons, fit-to-screen (D-130–D-135)**, uncommitted: containers 92rem; rules strip on Registry Tint with icon chips; hero icons at marked spots, then trimmed to 7 (D-135); hero fills one screen on lg+ (svh-scaled type/spacing); icons larger, only in empty space; phone overflow fixed; lint + typecheck clean; screenshots 1915×950 / 1532×760 / 1366×657 / 1280×800 / 390 checked. D-129 "Try to break it" page discarded by user (code reverted).
 - **Fees page redesign (D-126)**, uncommitted. Typecheck/lint clean; screenshots 1600 (all) and 600 (`?age=31-60`) checked.

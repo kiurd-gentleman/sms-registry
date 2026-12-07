@@ -39,7 +39,7 @@ export async function createWorktree(slug: string, worktree: string, branch: str
     `DEMO_MODE="true"`, `DB_POOL_MAX=1`,
     `APP_CURRENCY="GBP"`, `APP_TIMEZONE="Europe/London"`, `APP_LOCALE="en-GB"`, `UPLOAD_DIR="./uploads"`,
   ].join("\n") + "\n");
-  // Docs live outside the repo, so each build edits its own copy; Studio copies changes back on merge.
+  // Each build edits its own copy of docs/ (.studio/docs); Studio merges changes back into the main docs/ on merge.
   const copy = path.join(worktree, ".studio", "docs");
   fs.mkdirSync(copy, { recursive: true });
   for (const f of fs.readdirSync(docsDir())) {
