@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMS Registry Schema</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE work: a technical explainer for one developer preparing an interview build
+   IDEA a weekly paper's explainer page: the map of the system, then worked examples beside it
+   PICTURE the clickable entity map of 15 tables in 6 areas, with workflows lighting their path
+   COLOUR white, ink #121212, red #e3120b for the selected thing, slate #2e6f8e for a traced workflow, pale #e3ecf0 panels
+   TYPE Source Serif 4 600 display + Inter text
+   LAYOUT title and finding across the top, map full width, details and steps in two columns under it; phone stacks, map scrolls sideways */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#5a6066,#9fb0b8);--panel:light-dark(#e3ecf0,#1a2a32);--line:light-dark(#c9d3d8,#2c3f48);--red:light-dark(#e3120b,#ff5a4e);--slate:light-dark(#2e6f8e,#6fb0cf);--card:light-dark(#fff,#13222a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px;margin-bottom:14px}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0 0 12px}
+h1{font-size:clamp(32px,4.6vw,50px);max-width:22ch}
+h2{font-size:clamp(24px,3vw,34px)}
+h3{font-size:17px;margin:0 0 8px}
+.lede{font-size:18px;max-width:68ch;margin:0}
+.muted{color:var(--mute)}
+.rule{border-top:3px solid var(--ink)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px 24px;margin:22px 0 0;padding:14px 0 0;border-top:1px solid var(--line)}
+.facts b{display:block;font-family:"Source Serif 4",Georgia,serif;font-size:30px;line-height:1.1}
+.facts span{font-size:14px;color:var(--mute)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 12px}
+.ctrl span{font-size:14px;color:var(--mute);margin-right:4px}
+button.pill{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;border-radius:22px}
+button.pill:hover{border-color:var(--ink)}
+button.pill[aria-pressed=true]{background:var(--slate);border-color:var(--slate);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.scroll{overflow-x:auto}
+.map{background:var(--panel);padding:8px}
+.map svg{display:block;width:100%;min-width:980px;height:auto}
+.zone{fill:var(--card);opacity:.55}
+.zl{font-size:13px;font-weight:600;fill:var(--mute)}
+.node{cursor:pointer}
+.node rect{fill:var(--card);stroke:var(--ink);stroke-width:1.2}
+.node .n{font-size:14px;font-weight:600;fill:var(--ink)}
+.node .s{font-size:13px;fill:var(--mute)}
+.node.sel rect{stroke:var(--red);stroke-width:3}
+.node.hi rect{fill:var(--slate);stroke:var(--slate)}
+.node.hi .n,.node.hi .s{fill:#fff}
+.node.cut rect{stroke-dasharray:5 4}
+.dim{opacity:.22}
+.edge{fill:none;stroke:var(--ink);stroke-width:1.3}
+.edge.dash{stroke-dasharray:5 4}
+.edge.hi{stroke:var(--slate);stroke-width:3}
+.el{font-size:13px;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px;margin-top:24px}
+@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td code,li code,p code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.why{background:var(--panel);padding:14px 16px;margin:12px 0}
+ol.steps{margin:0;padding-left:22px}
+ol.steps li{margin-bottom:10px}
+ol.steps b{color:var(--slate)}
+.slider{display:grid;gap:6px;margin:14px 0}
+.slider label{font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--red)}
+.big{font-family:"Source Serif 4",Georgia,serif;font-size:clamp(36px,6vw,56px);line-height:1}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.ok{background:color-mix(in srgb,var(--slate) 18%,transparent);color:var(--slate)}
+.bad{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.off{background:var(--panel);color:var(--mute)}
+tr.out td{color:var(--mute);text-decoration:line-through}
+.verdict{border-left:4px solid var(--slate);padding:10px 14px;background:var(--panel);margin-top:12px}
+.verdict.no{border-color:var(--red)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}
+.chk input{width:22px;height:22px}
+pre{background:var(--panel);padding:14px 16px;font-size:14px;line-height:1.5;margin:0}
+dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px}
+dt{font-weight:600}dt code{font-size:14px}
+dd{margin:0}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-weight:600}dl{grid-template-columns:minmax(0,1fr)}dd{margin-bottom:8px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="tab">Schema explainer · draft v2</div>
+  <h1>The schema stores facts; balances, lateness and grade bands are calculated</h1>
+  <p class="lede">Fourteen tables in six areas, each one earning its place. The student is the hub. Money moves through an append-only ledger, every upload is kept, and the database itself refuses bad data. Click any table to see its columns and why it exists, or trace a workflow to see which tables it touches.</p>
+  <div class="facts">
+    <div><b>14</b><span>tables (models)</span></div>
+    <div><b>6</b><span>areas of the registry</span></div>
+    <div><b>3</b><span>append-only tables</span></div>
+    <div><b>0</b><span>stored balances or "late" flags</span></div>
+  </div>
+</div></header>
+
+<section class="band rule" style="padding-top:28px"><div class="wrap">
+  <h2>Map of the tables</h2>
+  <p class="muted" style="margin:0">Arrows point from the "one" side to the "many" side: one programme has many students. Dashed means no foreign key.</p>
+  <div class="ctrl" id="flows"><span>Trace a workflow:</span></div>
+  <div class="scroll map"><svg id="er" viewBox="0 0 1210 612" role="img" aria-label="Entity map: Student is the hub linking reference data, fees, coursework and results"></svg></div>
+  <div class="two">
+    <div id="detail"></div>
+    <div id="steps"></div>
+  </div>
+</div></section>
+
+<section class="band rule"><div class="wrap">
+  <h2>A student's status can only move along this path</h2>
+  <p class="lede">A trigger on the students table refuses any other change, so "Completed back to Enrolled" is impossible even if the app has a bug. Every move needs a reason and writes AuditLog.</p>
+  <figure style="margin:18px 0 0"><div class="scroll"><svg viewBox="0 0 900 230" style="display:block;width:100%;min-width:640px;height:auto;color:var(--ink)" role="img" aria-label="Status lifecycle: Enrolled can move to Deferred, Withdrawn or Completed; Deferred can return to Enrolled or move to Withdrawn; Withdrawn and Completed are final">
+    <defs><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <g fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M200 100 H340" marker-end="url(#sa)"/>
+      <path d="M340 128 C300 160 240 160 200 128" marker-end="url(#sa)"/>
+      <path d="M150 128 C150 190 560 200 600 168" marker-end="url(#sa)"/>
+      <path d="M440 110 C520 110 560 150 600 160" marker-end="url(#sa)"/>
+      <path d="M150 72 C150 20 560 20 690 72" marker-end="url(#sa)"/>
+    </g>
+    <g font-size="13" fill="currentColor" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">
+      <text x="270" y="92" text-anchor="middle">defer</text>
+      <text x="270" y="172" text-anchor="middle">return</text>
+      <text x="500" y="100" text-anchor="middle">withdraw</text>
+      <text x="380" y="206" text-anchor="middle">withdraw</text>
+      <text x="420" y="54" text-anchor="middle">graduate</text>
+    </g>
+    <g font-size="15" font-weight="600">
+      <rect x="60" y="72" width="140" height="56" rx="28" fill="var(--slate)"/><text x="130" y="105" text-anchor="middle" fill="#fff">Enrolled</text>
+      <rect x="340" y="72" width="100" height="56" rx="28" fill="var(--card)" stroke="currentColor"/><text x="390" y="105" text-anchor="middle" fill="currentColor">Deferred</text>
+      <rect x="600" y="140" width="130" height="56" rx="6" fill="var(--card)" stroke="var(--red)" stroke-width="2"/><text x="665" y="173" text-anchor="middle" fill="currentColor">Withdrawn</text>
+      <rect x="690" y="44" width="140" height="56" rx="6" fill="var(--card)" stroke="var(--red)" stroke-width="2"/><text x="760" y="77" text-anchor="middle" fill="currentColor">Completed</text>
+    </g>
+  </svg></div>
+  <figcaption class="muted" style="font-size:14px">Rounded = active. Square, red edge = final. Re-admission after withdrawal is a new registry decision, not a status flip.</figcaption></figure>
+  <h3 style="margin-top:28px">What the "smart" pass changed from v1</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Change</th><th>Why it's smarter</th></tr></thead><tbody>
+    <tr><td>Removed AppSetting</td><td>Auto-withhold became a warning on the publish screen: no hidden automation.</td></tr>
+    <tr><td>Removed staff roles</td><td>The brief needs only Staff vs Student; unused roles are complexity with no payoff.</td></tr>
+    <tr><td>Removed stored version number</td><td>It can be derived from the versions, so storing it could only go wrong.</td></tr>
+    <tr><td>Added Grade.version</td><td>Two markers editing at once: the second gets a clear 409, not a silent overwrite.</td></tr>
+    <tr><td>Added file fingerprint check</td><td>Uploading the same file again isn't recorded as a fake resubmission.</td></tr>
+    <tr><td>Added status trigger</td><td>The registry lifecycle above is enforced by the database itself.</td></tr>
+    <tr><td>Added results views</td><td>The grade band is defined once in SQL, and students can only read a view without drafts.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>Why the balance is calculated, not stored</h2>
+  <p class="lede">Move the date. Nothing is written to the database, yet the balance and the overdue status change: they come from the installments and the ledger. A stored "overdue" flag would go stale at midnight.</p>
+  <div class="two">
+    <div>
+      <div class="slider"><label for="day">Today is <span id="dayOut"></span></label><input id="day" type="range" min="0" max="333" value="181"></div>
+      <h3>Installments (fee 9,250 − scholarship 250 = 9,000)</h3>
+      <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Due</th><th class="num">Amount</th><th class="num">Unpaid</th><th>Status</th></tr></thead><tbody id="inst"></tbody></table></div>
+    </div>
+    <div>
+      <p class="muted" style="margin:0 0 4px">Outstanding balance</p>
+      <div class="big" id="bal"></div>
+      <p id="balNote" class="muted"></p>
+      <h3>Payment ledger (rows are only ever added)</h3>
+      <div class="scroll"><table class="stack"><thead><tr><th>Received</th><th>Reference</th><th>Type</th><th class="num">Amount</th></tr></thead><tbody id="led"></tbody></table></div>
+    </div>
+  </div>
+  <p class="muted" style="font-size:14px;margin-top:16px">Sample student and figures. Currency shown as £, the draft's assumption; still open in D-024. Payments cover the oldest installment first.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>When can a student submit?</h2>
+  <p class="lede">The brief says "resubmit before the deadline" and "late is accepted". The schema resolves the conflict with a hard close date and a version history.</p>
+  <div class="two">
+    <div>
+      <p style="margin:0"><b>Essay 1, Databases module.</b> Deadline Fri 13 Mar 2026, 17:00. Closes Fri 20 Mar 2026, 17:00.</p>
+      <div class="slider"><label for="sub">Student uploads at <span id="subOut"></span></label><input id="sub" type="range" min="-72" max="216" value="-20" step="1"></div>
+      <label class="chk"><input type="checkbox" id="prior"> The student already submitted once</label>
+    </div>
+    <div id="verdict"></div>
+  </div>
+</div></section>
+
+<section class="band rule"><div class="wrap">
+  <h2>Rules the database refuses to break</h2>
+  <p class="lede">The app validates first and shows friendly errors. These constraints are the last line of defence if a bug or a second admin gets past the app.</p>
+  <div class="scroll" style="margin-top:16px"><table class="stack"><thead><tr><th>Rule</th><th>Enforced by</th><th>What the user sees</th></tr></thead><tbody id="rules"></tbody></table></div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>How to read a Prisma model</h2>
+  <div class="two" style="margin-top:12px">
+<pre><code>model Grade {
+  id           String       @id @default(uuid()) @db.Uuid
+  studentId    String       @map("student_id") @db.Uuid
+  assessmentId String       @map("assessment_id") @db.Uuid
+  outcome      GradeOutcome @default(MARKED)
+  mark         Int?         @db.SmallInt
+  resultStatus ResultStatus @default(DRAFT)
+
+  student    Student    @relation(fields: [studentId],
+                          references: [id], onDelete: Restrict)
+  assessment Assessment @relation(...)
+
+  @@unique([studentId, assessmentId])
+  @@index([studentId, resultStatus])
+  @@map("grades")
+}</code></pre>
+    <dl>
+      <dt><code>@id</code></dt><dd>The primary key. <code>@default(uuid())</code> lets the database create it.</dd>
+      <dt><code>Int?</code></dt><dd>The <code>?</code> means optional (NULL allowed). Mark is empty for a non-submission.</dd>
+      <dt><code>@map</code></dt><dd>Column name in Postgres: <code>studentId</code> in code, <code>student_id</code> in SQL.</dd>
+      <dt><code>@relation</code></dt><dd>The foreign key. <code>onDelete: Restrict</code> blocks deleting a student who has grades.</dd>
+      <dt><code>@@unique</code></dt><dd>A rule across columns: one grade per student per assessment.</dd>
+      <dt><code>@@index</code></dt><dd>Speeds up a frequent query, here "this student's published results".</dd>
+      <dt><code>enum</code></dt><dd>A fixed list of values, such as DRAFT, PUBLISHED, WITHHELD.</dd>
+      <dt><code>Decimal</code></dt><dd>Exact money, never a float. <code>@db.Date</code> is a calendar day; <code>Timestamptz</code> is an exact moment in UTC.</dd>
+    </dl>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+  <h3 style="color:var(--ink)">Still open before building</h3>
+  <p style="margin:0 0 8px">Approve draft v2 (decisions D-019 to D-029). Choose currency and timezone (D-024). Run <code>prisma validate</code> and a real migration: the draft has not been compiled yet.</p>
+  <p style="margin:0">Source: <code>docs/schema-draft/schema.prisma</code>, <code>docs/schema-draft/constraints.sql</code>, summary in <code>docs/SCHEMA.md</code>. Designed by a Fable 5.2 sub-agent, reviewed by Opus 5.5, 4 Dec 2026.</p>
+</div></footer>
+
+<script>
+{
+const W=176,H=48;
+const N={
+ Programme:{x:40,y:40,s:"BSc CS, MBA…",z:"Reference",why:"Owns its modules, its price list and its students.",f:[["code","text, unique","BSC-CS"],["name","text",""],["durationYears","small int","default 3"]]},
+ AcademicYear:{x:40,y:160,s:"2025/26",z:"Reference",why:"An entity, not a string: fees are priced per year and the Student ID uses its start year.",f:[["label","text, unique","2025/26"],["startYear","int, unique","2025, used in SMS-2025-0001"],["startDate / endDate","date",""],["isCurrent","boolean","only one row can be true"]]},
+ StudentNumberSequence:{x:500,y:150,s:"per-year counter",z:"Enrolment",why:"Generates SMS-2025-0001 safely. Two admins enrolling at the same moment cannot get the same number, unlike count()+1.",f:[["year","int, primary key","2025"],["lastValue","int","incremented atomically"]]},
+ Student:{x:500,y:280,s:"the hub",z:"Enrolment",why:"Everything else hangs off the student. Status changes need a reason and are logged.",f:[["studentNumber","text, unique","SMS-2025-0001"],["fullName","text",""],["email","text, unique","stored lowercase"],["dateOfBirth","date",""],["programmeId","FK → Programme",""],["academicYearId","FK → AcademicYear","current session"],["yearOfStudy","small int","1, 2, 3…"],["status","enum","only allowed moves (see lifecycle)"],["statusReason","text?","required for Deferred or Withdrawn"]]},
+ ProgrammeFee:{x:40,y:300,s:"price list",z:"Fees",why:"A price list, not a debt. It is copied to each student, so changing next year's price never rewrites old debts.",f:[["programmeId","FK → Programme",""],["academicYearId","FK → AcademicYear",""],["amount","Decimal(10,2)",""],["installmentCount","small int","default 3"]]},
+ FeeAssignment:{x:40,y:420,s:"what one student owes",z:"Fees",why:"One per student per year. Discounts and scholarships live here with a reason.",f:[["studentId","FK → Student",""],["programmeFeeId","FK?","NULL = custom fee"],["baseAmount","Decimal",""],["discountAmount","Decimal","needs discountReason if > 0"],["netAmount","Decimal","= base − discount (CHECK)"],["createdById","FK → StaffUser","who set it"]]},
+ Installment:{x:40,y:540,s:"due dates",z:"Fees",why:"Gives 'overdue' a meaning: an unpaid installment past its due date. Future ones can be cancelled when a student withdraws.",f:[["feeAssignmentId","FK, cascade",""],["sequence","small int","1, 2, 3"],["dueDate","date",""],["amount","Decimal","> 0"],["cancelledAt / cancelReason","both or neither","on withdrawal"]]},
+ Payment:{x:270,y:540,s:"append-only ledger",z:"Fees",why:"Never edited or deleted (a trigger blocks it). A mistake is fixed by adding a REVERSAL row linked to the original.",f:[["studentId","FK → Student",""],["type","enum","PAYMENT or REVERSAL"],["amount","Decimal","always > 0"],["reference","text, unique","bank or receipt ref"],["receivedOn","date","when the money arrived"],["reversesPaymentId","FK?, unique","a payment reverses at most once"],["note","text?","required for a reversal"]]},
+ Module:{x:760,y:150,s:"Databases, Ethics…",z:"Coursework",why:"Answers 'who may submit?': enrolled students in the programme that owns the module.",f:[["code","text, unique","CS201"],["title","text",""],["programmeId","FK → Programme",""]]},
+ Assessment:{x:1000,y:150,s:"deadline + close",z:"Coursework",why:"Deadline marks lateness; closesAt is the hard stop after which nothing is accepted.",f:[["moduleId","FK → Module",""],["title","text",""],["deadline","timestamptz",""],["closesAt","timestamptz?","≥ deadline"],["createdById","FK → StaffUser",""]]},
+ Submission:{x:760,y:280,s:"one per student",z:"Coursework",why:"Exactly one row per student per assessment, which is the brief's rule, enforced by a unique constraint.",f:[["studentId","FK → Student",""],["assessmentId","FK → Assessment",""],["lastSubmittedAt","timestamptz","for the late filter"]]},
+ SubmissionVersion:{x:1000,y:280,s:"every upload kept",z:"Coursework",why:"Each upload is a new immutable row, so resubmission history is free and nothing is overwritten.",f:[["submissionId","FK → Submission",""],["versionNumber","small int","unique per submission"],["storageKey","text","where the file lives"],["mimeType","text","PDF or DOCX only"],["sizeBytes","int","≤ 10 MB"],["sha256","char(64)","a copy of the latest version is refused; an earlier one is allowed"],["submittedAt","timestamptz","late if > deadline"]]},
+ Grade:{x:760,y:420,s:"mark + release",z:"Results",why:"Can exist without a submission (non-submission). The band (Fail, Pass, Merit, Distinction) comes from one SQL function, classify(). Students read results only through a view that contains no drafts.",f:[["studentId / assessmentId","FKs, unique pair",""],["outcome","enum","MARKED or NON_SUBMISSION"],["mark","int?","0–100; empty for non-submission"],["resultStatus","enum","DRAFT, PUBLISHED, WITHHELD"],["withheldReason","enum?","required when WITHHELD"],["markedById","FK → StaffUser",""],["version","int","optimistic lock: a stale edit gets 409"]]},
+ AuditLog:{x:760,y:540,s:"who changed what",z:"Audit",why:"Append-only and with no foreign keys, so it outlives the rows it describes. Written for status changes, fee overrides, reversals, publishing and grade changes after publication.",f:[["occurredAt","timestamptz",""],["actorType / actorId","STAFF, STUDENT, SYSTEM",""],["entityType / entityId","text","Grade, 7f3c…"],["action","text","grade.updated_after_publish"],["reason","text?",""],["before / after","json","the change itself"]]},
+ StaffUser:{x:1000,y:540,s:"who did it",z:"Audit",why:"Not for login. It records who set a fee, took a payment, created an assessment or published a grade.",f:[["name","text",""],["email","text, unique",""],["isActive","boolean","no role enum: the brief needs only Staff vs Student"]]}
+};
+const Z=[["Reference",24,12,208,224],["Enrolment",484,122,208,222],["Fees",24,272,456,332],["Coursework",744,122,448,222],["Results",744,392,208,92],["Audit and staff",744,512,448,92]];
+const E=[
+ ["Programme","ProgrammeFee","M40 64 H22 V324 H40","",0,0],
+ ["AcademicYear","ProgrammeFee","M128 208 V300","per year",136,258,"start"],
+ ["Programme","Student","M216 64 L500 290","studies",392,180],
+ ["AcademicYear","Student","M216 184 L500 304","intake year",318,220],
+ ["StudentNumberSequence","Student","M588 198 V280","next ID",596,244,"start",1],
+ ["Student","FeeAssignment","M500 320 L216 436","owes",350,372],
+ ["ProgrammeFee","FeeAssignment","M128 348 V420","copied into",136,388,"start"],
+ ["FeeAssignment","Installment","M128 468 V540","split into",136,508,"start"],
+ ["Student","Payment","M540 328 L400 540","pays",462,440,"end"],
+ ["Payment","Payment","M446 556 H472 V580 H446","reverses",478,574,"start"],
+ ["Programme","Module","M216 48 L760 160","has modules",620,124],
+ ["Module","Assessment","M936 174 H1000","has",968,166],
+ ["Assessment","Submission","M1010 198 L926 280","receives",982,246,"start"],
+ ["Student","Submission","M676 304 H760","submits",718,296],
+ ["Submission","SubmissionVersion","M936 304 H1000","files",968,296],
+ ["Student","Grade","M676 330 L780 420","graded",712,388,"end"],
+ ["Assessment","Grade","M1176 166 H1194 V444 H936","graded in",1060,436]
+];
+const F={
+ enrol:{t:"Enrol a student",n:["AcademicYear","Programme","StudentNumberSequence","Student","ProgrammeFee","FeeAssignment","Installment","AuditLog"],s:["<b>Validate</b> the form on the server (name, email, date of birth, programme, year).","<b>Start one transaction.</b> Everything below succeeds together or not at all.","<b>Increment</b> the 2025 row in StudentNumberSequence and get 6 back.","<b>Insert</b> Student SMS-2025-0006 with status ENROLLED.","<b>Copy</b> the programme's 2025/26 ProgrammeFee into a FeeAssignment, applying any discount and its reason.","<b>Split</b> the net fee into 3 Installments with due dates.","<b>Log</b> student.enrolled in AuditLog, then commit."]},
+ fees:{t:"Take a payment, then reverse it",n:["Student","FeeAssignment","Installment","Payment","AuditLog","StaffUser"],s:["<b>Insert</b> a PAYMENT row: amount, received date, unique reference, recorded by a StaffUser.","<b>Nothing else is updated.</b> The balance is re-calculated from installments minus payments.","<b>Duplicate reference?</b> The unique index rejects it and the user sees 409 \"already recorded\".","<b>Payment bounced?</b> Insert a REVERSAL row linked to it, with a reason. The original row stays untouched.","<b>Log</b> payment.reversed in AuditLog. The dashboard's overdue list updates on the next read."]},
+ submit:{t:"Submit coursework",n:["Student","Module","Assessment","Submission","SubmissionVersion"],s:["<b>Check eligibility:</b> the student is ENROLLED and their programme owns the module.","<b>Check the window</b> against deadline and closesAt (try the simulator below).","<b>Check the file:</b> PDF or DOCX by its first bytes, 10 MB or less.","<b>Create or reuse</b> the single Submission row for this student and assessment.","<b>Insert</b> a new SubmissionVersion. Earlier versions are kept. Late is worked out from submittedAt, never stored."]},
+ grade:{t:"Grade and publish",n:["Student","Assessment","Grade","Installment","AuditLog","StaffUser"],s:["<b>Enter</b> a mark 0–100, or mark it NON_SUBMISSION. The result starts as DRAFT.","<b>Band</b> comes from the SQL function classify(): below 40 Fail, 40 Pass, 60 Merit, 70 Distinction.","<b>Two markers at once?</b> Each save checks the grade's version; the stale one gets 409 instead of overwriting.","<b>Publish screen</b> warns which students have overdue installments and suggests WITHHELD (fees).","<b>Publish or withhold</b> per student; withholding needs a reason.","<b>Student view</b> reads only the v_student_marksheet view, which has no draft rows at all; withheld rows carry no mark and show \"contact Registry\".","<b>Change after publishing</b> needs a reason and writes AuditLog."]}
+};
+const R=[["Mark is 0 to 100","CHECK on grades.mark","Form error first; database is the backstop"],["One submission per student per assessment","UNIQUE (student_id, assessment_id)","A resubmission becomes a new version"],["Payment reference never repeats","UNIQUE payments.reference","409: reference already recorded"],["Payments are never edited or deleted","Trigger on payments","Corrections are reversal rows"],["A payment is reversed at most once","UNIQUE reverses_payment_id","409: already reversed"],["A reversal has a reason","CHECK on payments","Form requires a note"],["A discount has a reason","CHECK on fee_assignments","Form requires a reason"],["Net fee = base − discount","CHECK on fee_assignments","Never shown wrong"],["Withheld results have a reason","CHECK on grades","Withhold dialog requires one"],["Non-submission has no mark","CHECK on grades","Mark field disabled"],["Only PDF or DOCX, 10 MB at most","CHECK + first-bytes test in the app","400: wrong file type or too large"],["Close date is after the deadline","CHECK on assessments","Form error"],["Only one current academic year","Partial unique index","Switching years is one action"],["Student ID is unique and well formed","UNIQUE + format CHECK","Never seen: generated safely"],["Email is unique, ignoring case","Unique index on lower(email)","409: email already registered"],["Academic and money records are never cascade-deleted","onDelete: Restrict","Delete blocked; withdraw instead"],["Status moves only along the lifecycle","Trigger on students.status","400: e.g. Completed cannot go back to Enrolled"],["A copy of the latest file is not a new version","Check in the app (earlier files may be uploaded again)","\"This file is identical to your latest upload\""],["Two people can't overwrite one grade","Grade.version check in the update","409: changed by someone else, reload"],["Students never see drafts","v_student_marksheet view","Drafts don't exist from the student's side"]];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const svg=document.getElementById("er");
+let sel="Student",flow="";
+function drawMap(){
+ const on=flow?new Set(F[flow].n):null;
+ let h=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>`;
+ h+=Z.map(z=>`<rect class="zone" x="${z[1]}" y="${z[2]}" width="${z[3]}" height="${z[4]}"/><text class="zl" x="${z[1]+10}" y="${z[2]+20}">${z[0]}</text>`).join("");
+ h+=E.map(e=>{const hi=on&&on.has(e[0])&&on.has(e[1]);const d=on&&!hi?" dim":"";return `<g class="${d}" style="color:${hi?"var(--slate)":"var(--ink)"}"><path class="edge${e[7]?" dash":""}${hi?" hi":""}" d="${e[2]}" marker-end="url(#ar)"/>${e[3]?`<text class="el" x="${e[4]}" y="${e[5]}" text-anchor="${e[6]||"middle"}">${e[3]}</text>`:""}</g>`}).join("");
+ h+=Object.entries(N).map(([k,n])=>{const c=["node"];if(k===sel)c.push("sel");if(on&&on.has(k))c.push("hi");if(on&&!on.has(k))c.push("dim");if(n.cut)c.push("cut");return `<g class="${c.join(" ")}" data-k="${k}" tabindex="0" role="button" aria-label="${k}"><rect x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="4"/><text class="n" x="${n.x+10}" y="${n.y+20}">${k.length>19?"StudentNumberSeq":k}</text><text class="s" x="${n.x+10}" y="${n.y+38}">${n.s}</text></g>`}).join("");
+ svg.innerHTML=h;
+}
+function drawDetail(){
+ const n=N[sel];
+ document.getElementById("detail").innerHTML=`<h3 style="font-size:22px;font-family:'Source Serif 4',Georgia,serif">${sel}</h3><p class="muted" style="margin:0">${n.z?n.z+" area":"Not in the final design"} · plus <code>id</code> and timestamps</p><div class="why">${n.why}</div><div class="scroll"><table class="stack"><thead><tr><th>Column</th><th>Type</th><th>Note</th></tr></thead><tbody>${n.f.map(r=>`<tr><td><code>${esc(r[0])}</code></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function drawSteps(){
+ const el=document.getElementById("steps");
+ if(!flow){el.innerHTML=`<h3>Pick a workflow above</h3><p class="muted">Its tables light up on the map and the steps appear here, in the order the app writes them.</p><p class="muted">Tip: tab to a table and press Enter to open it.</p>`;return}
+ el.innerHTML=`<h3 style="font-size:22px;font-family:'Source Serif 4',Georgia,serif">${F[flow].t}</h3><ol class="steps">${F[flow].s.map(s=>`<li>${s}</li>`).join("")}</ol>`;
+}
+const fl=document.getElementById("flows");
+fl.insertAdjacentHTML("beforeend",[["","All tables"],...Object.entries(F).map(([k,v])=>[k,v.t])].map(([k,t])=>`<button class="pill" data-f="${k}" aria-pressed="${k===flow}">${t}</button>`).join(""));
+fl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;flow=b.dataset.f;fl.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));drawMap();drawSteps()});
+const pick=e=>{const g=e.target.closest(".node");if(!g)return;sel=g.dataset.k;drawMap();drawDetail()};
+svg.addEventListener("click",pick);
+svg.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick(e)}});
+drawMap();drawDetail();drawSteps();
+
+/* balance demo */
+const D0=Date.UTC(2025,8,1),DAY=864e5;
+const d=(y,m,dd)=>Date.UTC(y,m-1,dd);
+const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmt=t=>{const x=new Date(t);return `${x.getUTCDate()} ${M[x.getUTCMonth()]} ${x.getUTCFullYear()}`};
+const gbp=v=>"£"+v.toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
+const INS=[[1,d(2025,10,1),3000],[2,d(2026,1,15),3000],[3,d(2026,4,15),3000]];
+const PAY=[[d(2025,9,28),"BT-88412","Payment",3000],[d(2026,1,20),"BT-90117","Payment",2000],[d(2026,1,26),"REV-BT-90117","Reversal (bounced)",-2000],[d(2026,2,10),"CARD-55310","Payment",1500]];
+const day=document.getElementById("day");
+function drawBal(){
+ const t=D0+(+day.value)*DAY;
+ document.getElementById("dayOut").textContent=fmt(t);
+ const paid=PAY.filter(p=>p[0]<=t).reduce((a,p)=>a+p[3],0);
+ let left=paid,due=0,over=0,worst=0;
+ document.getElementById("inst").innerHTML=INS.map(([n,dd,a])=>{const cover=Math.min(a,Math.max(0,left));left-=cover;const un=a-cover;let st;
+  if(un===0)st=`<span class="tag ok">Paid</span>`;
+  else if(dd<t){const k=Math.round((t-dd)/DAY);worst=Math.max(worst,k);over+=un;st=`<span class="tag bad">Overdue ${k} days · ${k<=30?"0–30":k<=60?"31–60":"60+"}</span>`}
+  else st=`<span class="tag off">Not due yet</span>`;
+  due+=un;return `<tr><td>${n}</td><td>${fmt(dd)}</td><td class="num">${gbp(a)}</td><td class="num">${gbp(un)}</td><td>${st}</td></tr>`}).join("");
+ document.getElementById("led").innerHTML=PAY.map(p=>`<tr class="${p[0]<=t?"":"out"}"><td>${fmt(p[0])}</td><td><code>${p[1]}</code></td><td>${p[2]}</td><td class="num">${p[3]<0?"−":""}${gbp(Math.abs(p[3]))}</td></tr>`).join("");
+ const bal=9000-paid;
+ document.getElementById("bal").textContent=gbp(bal);
+ document.getElementById("balNote").textContent=over>0?`${gbp(over)} overdue; oldest is ${worst} days late, so this student appears on the dashboard.`:"Nothing overdue, so this student is not flagged.";
+}
+day.addEventListener("input",drawBal);drawBal();
+
+/* submission window */
+const DL=d(2026,3,13)+17*36e5,CL=d(2026,3,20)+17*36e5;
+const sub=document.getElementById("sub"),prior=document.getElementById("prior");
+const W2=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const fmtT=t=>{const x=new Date(t);return `${W2[x.getUTCDay()]} ${fmt(t)}, ${String(x.getUTCHours()).padStart(2,"0")}:00`};
+function drawSub(){
+ const t=DL+(+sub.value)*36e5,p=prior.checked;
+ document.getElementById("subOut").textContent=fmtT(t);
+ let ok,h,b;
+ if(t<=DL){ok=1;h=p?"Accepted: version 2, on time":"Accepted: version 1, on time";b=p?"A new SubmissionVersion row is added. Version 1 stays in the history; the marker sees version 2.":"A Submission row and its first SubmissionVersion are created."}
+ else if(t<=CL){const k=Math.round((t-DL)/36e5);const late=k>=24?`${Math.floor(k/24)} d ${k%24} h`:`${k} h`;
+  if(p){ok=0;h="Refused (409): already submitted on time";b="On-time work cannot be swapped for a late version. The student keeps their on-time submission."}
+  else{ok=1;h=`Accepted, flagged late by ${late}`;b="One late submission is allowed because nothing was submitted before the deadline. 'Late' is worked out from submittedAt, not stored."}}
+ else{ok=0;h="Refused (409): assessment closed";b="After closesAt nothing is accepted. Staff can still grade the student as NON_SUBMISSION."}
+ document.getElementById("verdict").innerHTML=`<div class="verdict${ok?"":" no"}"><h3>${h}</h3><p style="margin:0">${b}</p></div>`;
+}
+sub.addEventListener("input",drawSub);prior.addEventListener("change",drawSub);drawSub();
+
+document.getElementById("rules").innerHTML=R.map(r=>`<tr><td>${r[0]}</td><td><code>${r[1]}</code></td><td>${r[2]}</td></tr>`).join("");
+}
+</script>
+</body>
+</html>

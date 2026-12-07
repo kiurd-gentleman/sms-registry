@@ -5,6 +5,8 @@ Next.js 16 (App Router) · PostgreSQL · Prisma 7 · Tailwind 4 + shadcn/ui · z
 
 Staff and students sign in on **one page** (`/login`: just email and password, no role choice; the server finds the role from the email) and then work in **separate panels**, each in its own colours: the Registry panel for staff (navy and blue, with a sidebar), the Student portal for students (indigo and saffron). Demo accounts are under *Sign-in and security* below.
 
+**Design notes:** every business rule and trade-off is recorded as a numbered decision in [`docs/DECISIONS.md`](docs/DECISIONS.md). Code comments refer to them by ID, e.g. `// D-072` (a payment can't exceed what's owed). Deeper write-ups: [fees](docs/FEES.md), [schema](docs/SCHEMA.md), [sign-in](docs/AUTH.md), [API and data flow](docs/DATA_FLOW.md), [UI](docs/UI.md), [AI usage log](docs/AI_LOG.md).
+
 ---
 
 ## Run it locally
@@ -120,7 +122,7 @@ The **Today** page (staff home) shows overdue fees by age bucket, late work wait
 
 ## Assumptions (where the brief was silent or contradictory)
 
-Each one is logged with its reason as a numbered decision (D-001…) in the project design notes.
+Each one is logged with its reason as a numbered decision (D-001…) in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 1. **"Overdue" needs a due date.** The brief gives none. Fees are split into installments with due dates. An installment is overdue when payments (applied oldest first) don't cover it and its due date has passed. Overdue amounts are aged into 0–30, 31–60 and 60+ days.
 2. **Late vs. resubmission.** Before the deadline, resubmit freely. After it, a student who submitted nothing may submit once (flagged late), but an on-time submission can't be replaced by a late one. An optional hard cut-off (`closesAt`) closes the assessment completely.
