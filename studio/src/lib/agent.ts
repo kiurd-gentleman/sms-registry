@@ -2,7 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { REPO_DIR, guardrails, testDatabaseUrl } from "./config";
-import { agentEnv } from "./connection";
+import { agentEnv, connectionView } from "./connection";
+import { beginStep, endStep } from "./codex-guard";
+import { buildFolderEnv } from "./proc";
 import { existingMigrations } from "./git";
 import { ROLE_TOOLS, decide, relInside, type Role } from "./guard";
 import { addEvent, type Build } from "./store";
@@ -31,6 +33,7 @@ ${testDatabaseUrl() ? "- A separate test database is configured; `npx prisma mig
 export type AgentResult = { text: string; costUsd: number; ok: boolean; error?: string };
 
 export async function runAgent(b: Build, role: Role, prompt: string, opts: { signal: AbortSignal; budgetUsd: number }): Promise<AgentResult> {
+  if (connectionView().mode === "codex") return runCodexAgent(b, role, prompt, opts);
   const g = guardrails();
   const migrations = existingMigrations(b.worktree);
   const abort = new AbortController();
@@ -89,4 +92,43 @@ function logToolUse(b: Build, role: Role, tool: string, input: Record<string, un
   } else if (tool === "Bash") {
     addEvent(b.id, { agent: role, kind: "command", text: `Ran ${String(input.command ?? "")}` });
   }
+}
+
+/*
+ * The same agent step through OpenAI Codex (D-148). Planner: read-only sandbox. Others: may write only inside the build
+ * folder. No network. Codex can't be asked before each action, so the files it changed are checked against the same
+ * guardrails right after the step and anything not allowed is put back (codex-guard.ts). Cost isn't reported in
+ * dollars by Codex, so the spend limit can't apply; the time limit and fix attempts still do.
+ */
+async function runCodexAgent(b: Build, role: Role, prompt: string, opts: { signal: AbortSignal }): Promise<AgentResult> {
+  const g = guardrails();
+  const migrations = existingMigrations(b.worktree);
+  const before = await beginStep(b.worktree);
+  const { codexRun } = await import("./codex");
+  let text = "";
+  let error: string | undefined;
+  try {
+    const r = await codexRun({
+      prompt: `${projectRules()}
+- ${role === "planner" ? "Read only: don't change any files." : role === "docs" ? "Only edit files in .studio/docs/ and README.md." : "Only change files inside this folder that the project allows; never touch .env files."} There is no network access.
+
+${prompt}`,
+      workingDirectory: b.worktree,
+      sandbox: role === "planner" ? "read-only" : "workspace-write",
+      effort: role === "planner" ? "high" : "medium",
+      env: buildFolderEnv(b.worktree, REPO_DIR),
+      signal: opts.signal,
+      onEvent: (e) => addEvent(b.id, { agent: role, kind: e.kind, text: e.text }),
+    });
+    text = r.text;
+  } catch (e) {
+    error = opts.signal.aborted ? "Stopped." : e instanceof Error ? e.message : String(e);
+  }
+  const { violations } = await endStep(b.worktree, before, role, { g, existingMigrations: migrations });
+  if (violations.length) {
+    for (const v of violations) addEvent(b.id, { agent: role, kind: "error", text: `Undone: ${v.rel}`, meta: v.why });
+    return { text, costUsd: 0, ok: false, error: `Codex changed ${violations.length} file${violations.length === 1 ? "" : "s"} the guardrails don't allow; ${violations.length === 1 ? "it was" : "they were"} put back. ${violations[0].why}` };
+  }
+  if (error) return { text, costUsd: 0, ok: false, error };
+  return { text, costUsd: 0, ok: !!text, error: text ? undefined : "The agent finished without an answer." };
 }

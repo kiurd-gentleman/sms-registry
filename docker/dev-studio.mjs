@@ -30,10 +30,19 @@ if (!process.env.ANTHROPIC_API_KEY && !process.env.CLAUDE_CODE_OAUTH_TOKEN) {
 // 2. Dev Studio's own packages (its own volume), only when its lockfile changed.
 const lockHash = createHash("sha256").update(fs.readFileSync("studio/package-lock.json")).digest("hex");
 const marker = "studio/node_modules/.docker-lock-hash";
+// The AI programs are large optional downloads npm skips silently on a timeout (D-145): check, retry once, else warn.
+const arch = process.arch === "arm64" ? "arm64" : "x64";
+const programs = [`studio/node_modules/@anthropic-ai/claude-agent-sdk-linux-${arch}`, `studio/node_modules/@openai/codex-linux-${arch}`];
+const missing = () => programs.filter((p) => !fs.existsSync(p));
 if (!fs.existsSync(marker) || fs.readFileSync(marker, "utf8") !== lockHash) {
   log("Installing Dev Studio packages...");
   run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: "studio" });
-  fs.writeFileSync(marker, lockHash);
+  if (missing().length) {
+    log(`Retrying: these didn't install: ${missing().join(", ")}`);
+    run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: "studio" });
+  }
+  if (missing().length) log(`WARNING: still missing ${missing().join(", ")}; that connection won't work. Restart the studio container to retry.`);
+  else fs.writeFileSync(marker, lockHash);
 }
 
 // 3. Start. Inside the container it listens on all interfaces; docker-compose.yml publishes it on 127.0.0.1 only,

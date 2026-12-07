@@ -80,3 +80,29 @@ export function decide(
   }
   return { allow: false, why: `${tool} isn't allowed.` };
 }
+
+/*
+ * Codex (D-148) has no per-action hook, so its file changes are checked AFTER each step against the same rules as
+ * decide(). Pure: given what changed in the build folder during one step, which changes break the rules.
+ */
+export type FileChangeKind = "A" | "M" | "D";
+export function checkChangedFiles(
+  role: Role,
+  changes: { rel: string; kind: FileChangeKind }[],
+  ctx: { g: Guardrails; existingMigrations: string[] },
+): { rel: string; why: string }[] {
+  const out: { rel: string; why: string }[] = [];
+  for (const c of changes) {
+    const rel = c.rel.split("\\").join("/");
+    let why: string | null = null;
+    if (role === "planner") why = "The planner may not change files.";
+    else if (SECRET.test(rel)) why = "Secrets files (.env) are off limits.";
+    else if (role === "docs" && !rel.startsWith(".studio/docs/") && rel !== "README.md") why = "The docs agent only edits docs.";
+    else {
+      const d = canEdit(rel, ctx.g, ctx);
+      if (!d.allow) why = d.why;
+    }
+    if (why) out.push({ rel, why });
+  }
+  return out;
+}

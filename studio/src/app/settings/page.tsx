@@ -37,8 +37,8 @@ export default function Settings() {
           )}
           <p className="mt-2 text-xs text-muted">Builds never get the real DATABASE_URL.</p>
         </Card>
-        <Card title="Connection" className="lg:col-span-2" right={<span className={`text-xs font-medium ${ai.ready ? "text-ok" : "text-warn"}`}>● {ai.how}</span>}>
-          <ConnectionSettings initial={connectionView()} />
+        <Card title="Connection" className="lg:col-span-2">
+          <ConnectionSettings initial={connectionView()} status={ai} />
         </Card>
         <Card title="Agents may edit" className="lg:col-span-2">
           <div className="flex flex-col gap-3"><Globs items={g.edit.allow} tone="ok" /><div className="text-xs text-muted">Never, even if allowed above:</div><Globs items={g.edit.block} tone="bad" /></div>
