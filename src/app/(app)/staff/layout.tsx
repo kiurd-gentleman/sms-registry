@@ -11,6 +11,7 @@ const baseNav: NavItem[] = [
   { href: "/staff/programmes", label: "Programmes", icon: "programmes" },
   { href: "/staff/assessments", label: "Assessments", icon: "assessments" },
   { href: "/staff/results", label: "Results", icon: "results" },
+  { href: "/staff/reports", label: "Reports", icon: "reports" },
 ];
 
 /** Staff panel. Not signed in → /login; a signed-in student is sent back to their own portal. The API checks again. */
@@ -20,22 +21,20 @@ export default async function StaffLayout({ children }: LayoutProps<"/staff">) {
   if (s.role !== "staff") redirect("/student");
   const waiting = await pendingCount();
   // D-088: the AI assistant (built as Agentic UI, D-087) is a menu with a submenu inside the staff panel.
-  const nav: NavItem[] = [
-    ...baseNav,
+  // D-118: its own "Assistant" section; Activity log and Agents left the menu (pages stay, linked from the AI home).
+  const aiNav: NavItem[] = [
     {
-      href: "/staff/ai", label: "AI assistant", icon: "ai",
+      href: "/staff/ai", label: "AI assistant", icon: "ai", accent: true,
       children: [
         { href: "/staff/ai", label: "Ask" },
         { href: "/staff/ai/tasks", label: "My tasks" },
         { href: "/staff/ai/decisions", label: "Needs my decision", badge: waiting },
-        { href: "/staff/ai/activity", label: "Activity log" },
-        { href: "/staff/ai/agents", label: "Agents" },
         { href: "/staff/ai/settings", label: "Settings" },
       ],
     },
   ];
   return (
-    <StaffShell nav={nav} user={{ name: s.staff.name, detail: s.staff.email }}>
+    <StaffShell nav={baseNav} aiNav={aiNav} user={{ name: s.staff.name, detail: s.staff.email }} aiWaiting={waiting}>
       {children}
     </StaffShell>
   );

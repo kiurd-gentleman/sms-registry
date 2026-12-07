@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/session";
+import { pageStaff } from "@/lib/session";
 import { listTasks, type TaskState } from "@/server/ai/queries";
 import { AgentChip, Page, PageHead, StatusDot, TopBar, btnPrimary, byDay, card, field, timeOf } from "@/components/agentic/bits";
 import { LiveRefresh } from "@/components/agentic/live-refresh";
@@ -15,7 +15,7 @@ const TABS: { id: string; label: string; match: (s: TaskState) => boolean }[] = 
 ];
 
 export default async function TasksPage({ searchParams }: PageProps<"/staff/ai/tasks">) {
-  const staff = await requireStaff();
+  const staff = await pageStaff();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const tab = TABS.find((t) => t.id === sp.tab) ?? TABS[0];

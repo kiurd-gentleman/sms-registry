@@ -43,6 +43,11 @@
   --color-registry-deep: var(--registry-deep);
   --color-registry-tint: var(--registry-tint);
   --color-canvas: var(--canvas);
+  --color-navy: var(--navy);
+  --color-navy-2: var(--navy-2);
+  --color-navy-3: var(--navy-3);
+  --color-sky: var(--sky);
+  --color-mist: var(--mist);
   --color-portal: var(--portal);
   --color-portal-deep: var(--portal-deep);
   --color-portal-soft: var(--portal-soft);
@@ -100,6 +105,12 @@
   --registry-deep: #1a43ab;
   --registry-tint: #eef3fe;
   --canvas: #f5f7fa;
+  /* D-103 refresh: navy surfaces (landing hero, staff sidebar), sky = blue on navy, mist = muted text on navy. */
+  --navy: #0b1424;
+  --navy-2: #111d33;
+  --navy-3: #1a2b4c;
+  --sky: #6e94ff;
+  --mist: #b7c2d3;
   /* Student portal (B): deep indigo + saffron. */
   --portal: #26215c;
   --portal-deep: #1b1745;
@@ -209,6 +220,12 @@
   .mark-marker { animation: none; }
 }
 
+/* D-103: faint grid texture on navy (landing hero). */
+.hero-grid {
+  background-image: linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
 /* Inter and Plus Jakarta Sans both have clean tabular figures, so .tabular-nums keeps its default meaning. */
 
 /* The student portal (D-055, direction B): indigo + saffron in Plus Jakarta Sans.
@@ -266,6 +283,8 @@
 }
 .ag { font-feature-settings: "tnum" 1; }
 .ag :focus-visible { outline: 2px solid var(--ag-accent); outline-offset: 2px; }
+/* The ask box shows focus on the whole composer (focus-within), not a second ring on its textarea (D-106). */
+.ag .ag-composer textarea:focus-visible { outline: none; }
 
 /* D-088: inside the staff panel the assistant uses the staff palette (light only). */
 .ag.ag-staff {
@@ -284,3 +303,40 @@
   --ag-ok: var(--ok);
   --ag-bad: var(--band-fail);
 }
+
+/* Student report (D-111): the section you jump to glows briefly. */
+@keyframes report-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--registry) 0%, transparent); border-color: var(--border); }
+  25% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--registry) 18%, transparent); border-color: var(--registry); }
+  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--registry) 0%, transparent); border-color: var(--border); }
+}
+.report-flash { animation: report-flash 1.4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .report-flash { animation: none; } }
+
+/* Landing page (D-113): the heading of the section you jump to lifts and glows briefly. */
+@keyframes landing-flash {
+  0% { transform: none; text-shadow: none; }
+  30% { transform: translateY(-3px); text-shadow: 0 0 28px color-mix(in oklab, var(--sky) 70%, transparent); }
+  100% { transform: none; text-shadow: none; }
+}
+.landing-flash h2 { animation: landing-flash 1.4s ease-out; }
+.landing-flash:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { .landing-flash h2 { animation: none; } }
+
+/* Hero backdrop (D-116): drifting light + floating project objects. Slow, and still with reduced motion. */
+@keyframes hero-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); }
+  25% { transform: translate3d(10px, -18px, 0) rotate(calc(var(--rot, 0deg) + 5deg)); }
+  50% { transform: translate3d(-6px, -32px, 0) rotate(calc(var(--rot, 0deg) - 3deg)); }
+  75% { transform: translate3d(-12px, -12px, 0) rotate(calc(var(--rot, 0deg) + 2deg)); }
+}
+@keyframes hero-blob {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(60px, 40px, 0) scale(1.12); }
+  66% { transform: translate3d(-40px, 70px, 0) scale(0.92); }
+}
+.hero-float { animation: hero-float 20s ease-in-out infinite; will-change: transform; }
+.hero-blob { animation: hero-blob 26s ease-in-out infinite; will-change: transform; }
+.hero-blob-2 { animation-duration: 32s; animation-delay: -8s; animation-direction: reverse; }
+.hero-blob-3 { animation-duration: 38s; animation-delay: -16s; }
+@media (prefers-reduced-motion: reduce) { .hero-float, .hero-blob { animation: none; } }

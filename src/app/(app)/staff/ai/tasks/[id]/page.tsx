@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireStaff } from "@/lib/session";
+import { pageStaff } from "@/lib/session";
 import { aiStatus } from "@/server/ai/connection";
 import { AppError } from "@/lib/errors";
-import { getTask } from "@/server/ai/queries";
+import { getTask, listTasks } from "@/server/ai/queries";
 import { AskBox } from "@/components/agentic/ask-box";
 import { Answer } from "@/components/agentic/answer";
 import { AgentChip, Page, StatusDot, TopBar, card, timeOf } from "@/components/agentic/bits";
 import { DecisionCard } from "@/components/agentic/decision-card";
 import { toDecisionView } from "@/components/agentic/decision-view";
+import { TaskRail } from "@/components/agentic/task-rail";
 import { LiveRefresh } from "@/components/agentic/live-refresh";
 import { AGENT_META, DECISION_META, STATE_META } from "@/components/agentic/meta";
 
@@ -22,10 +23,12 @@ const BANNER = {
 } as const;
 
 export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[id]">) {
-  const staff = await requireStaff();
+  const staff = await pageStaff();
   const { id } = await params;
   const task = await getTask(id).catch((e) => { if (e instanceof AppError && e.status === 404) notFound(); throw e; });
   const status = await aiStatus();
+  const RAIL = 40;
+  const mine = await listTasks(staff.id, { take: RAIL + 1 });
   const b = BANNER[task.state];
   const agents = [...new Set(task.steps.map((s) => s.agent))];
   const pending = task.proposals.filter((p) => p.status === "PENDING");
@@ -37,6 +40,9 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
       <TopBar trail={[{ label: "AI assistant", href: "/staff/ai" }, { label: "My tasks", href: "/staff/ai/tasks" }, { label: "Task" }]} />
       <LiveRefresh active={task.state === "working"} />
       <Page wide>
+       <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <div className="order-last lg:order-none"><TaskRail tasks={mine.slice(0, RAIL)} currentId={task.id} more={mine.length > RAIL} /></div>
+        <div className="flex min-w-0 flex-col gap-6">
         <header>
           <div className="text-[14px] text-ag-muted">{task.staffId === staff.id ? "You asked" : `${task.staff.name} asked`} · {timeOf(task.createdAt)}</div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-primary">“{task.question}”</h1>
@@ -52,7 +58,7 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
           <div><div className="font-semibold">{b.title}</div><div className="text-[14px] text-ag-muted">{task.state === "fail" ? task.error ?? "Please try again, or ask a narrower question." : b.text}</div></div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_280px]">
           <div className="flex min-w-0 flex-col gap-6">
             <section aria-labelledby="prog-h" className={`${card} p-5`}>
               <h2 id="prog-h" className="text-[17px] font-semibold">Progress</h2>
@@ -147,6 +153,8 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
             </section>
           </aside>
         </div>
+        </div>
+       </div>
       </Page>
     </>
   );

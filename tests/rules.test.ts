@@ -9,6 +9,7 @@ import { createStudent, createStudentSchema, deleteStudent, studentDeleteBlocker
 import { paymentSchema } from "@/server/fees";
 import { isRealDate } from "@/lib/validation";
 import { classify } from "@/server/results";
+import { passwordSchema, profileSchema } from "@/server/profile";
 
 after(() => prisma.$disconnect());
 
@@ -282,5 +283,19 @@ describe("deleting a student (D-098)", () => {
     const log = await prisma.auditLog.findFirst({ where: { entityType: "Student", entityId: student.id, action: "student.deleted" } });
     assert.ok(log, "an audit row is written");
     assert.equal(log.actorId, staff.id);
+  });
+});
+
+describe("My profile validation (D-119)", () => {
+  test("new password must be 8+ characters, match the repeat, and differ from the current one", () => {
+    assert.equal(passwordSchema.safeParse({ current: "old-pass", next: "short", confirm: "short" }).success, false);
+    assert.equal(passwordSchema.safeParse({ current: "old-pass", next: "longenough1", confirm: "longenough2" }).success, false);
+    assert.equal(passwordSchema.safeParse({ current: "same-pass-1", next: "same-pass-1", confirm: "same-pass-1" }).success, false);
+    assert.equal(passwordSchema.safeParse({ current: "old-pass", next: "longenough1", confirm: "longenough1" }).success, true);
+  });
+  test("profile email is trimmed and lowercased; empty name refused", () => {
+    const r = profileSchema.parse({ name: " Pat Lee ", email: "  Pat.Lee@Example.EDU " });
+    assert.deepEqual(r, { name: "Pat Lee", email: "pat.lee@example.edu" });
+    assert.equal(profileSchema.safeParse({ name: "", email: "a@b.co" }).success, false);
   });
 });

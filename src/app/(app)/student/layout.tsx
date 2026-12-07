@@ -4,6 +4,8 @@ import { StudentShell } from "@/components/panel-shell";
 
 const nav = [
   { href: "/student", label: "Home" },
+  { href: "/student/assessments", label: "Assessments" },
+  { href: "/student/fees", label: "Fees" },
   { href: "/student/results", label: "Results" },
 ];
 

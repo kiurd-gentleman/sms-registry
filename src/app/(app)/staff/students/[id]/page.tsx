@@ -67,6 +67,7 @@ export default async function StudentPage(props: PageProps<"/staff/students/[id]
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link href={`/staff/reports/students/${student.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-card px-3 text-sm font-semibold transition-colors hover:bg-muted">Full report</Link>
           <StatusBadge status={student.status} />
           {overdue && <Badge variant="destructive">Overdue fees</Badge>}
         </div>

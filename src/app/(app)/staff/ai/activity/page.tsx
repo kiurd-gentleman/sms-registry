@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/session";
+import { pageStaff } from "@/lib/session";
 import { activityLog } from "@/server/ai/queries";
 import { Page, PageHead, TopBar, byDay, card, field, timeOf } from "@/components/agentic/bits";
 import { DECISION_META } from "@/components/agentic/meta";
@@ -8,7 +8,7 @@ import { AGENT_META } from "@/components/agentic/meta";
 export const metadata = { title: "Activity log" };
 
 export default async function ActivityPage({ searchParams }: PageProps<"/staff/ai/activity">) {
-  const staff = await requireStaff();
+  const staff = await pageStaff();
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const days = [7, 30, 365].includes(Number(str("days"))) ? Number(str("days")) : 30;

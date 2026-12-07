@@ -1,29 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { ArrowRight, Check, GraduationCap, LayoutGrid } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { GradeTry } from "@/components/grade-try";
+import { LandingNav } from "@/components/landing-nav";
+import { HeroBackdrop } from "@/components/hero-backdrop";
 import { demoMode } from "@/lib/demo";
 import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { landingRecord } from "@/server/landing";
 
-export const metadata: Metadata = { title: { absolute: "SMS Registry: enrolment to results" } };
+/** One menu for the hero header and the sticky bar (D-114), so both always list the same items in the same order. */
+const MENU = [
+  { id: "how-it-works", label: "How it works" },
+  { id: "doors", label: "Staff & students" },
+  { id: "grading", label: "Grading" },
+];
 
-const btn = {
-  primary: "inline-flex h-12 items-center justify-center rounded-lg bg-registry px-6 text-[15px] font-semibold text-white transition-colors hover:bg-registry-deep",
-  outline: "inline-flex h-12 items-center justify-center rounded-lg border border-input bg-white px-6 text-[15px] font-semibold text-ink transition-colors hover:bg-muted",
-};
+export const metadata: Metadata = { title: { absolute: "SMS Registry: enrolment to results" } };
 
 const STAGES = [
   {
     name: "Enrol",
     rule: "A student number is issued once, never twice.",
-    detail: "Numbers are reserved in a single database step, so two officers enrolling at the same moment can't collide. A one-time password is issued for the student portal.",
+    detail: "Reserved in a single database step, so two officers enrolling at the same moment can't collide. A one-time portal password is issued.",
   },
   {
     name: "Bill",
     rule: "Balances are worked out, never typed in.",
-    detail: "The programme fee is split into installments and payments clear the oldest first. A wrong payment is reversed, never deleted.",
+    detail: "The programme fee splits into installments and payments clear the oldest first. A wrong payment is reversed, never deleted.",
   },
   {
     name: "Submit",
@@ -37,115 +42,140 @@ const STAGES = [
   },
 ];
 
-const BANDS = [
-  { name: "Fail", range: "0–39", share: 40, color: "bg-[#e0625a]" },
-  { name: "Pass", range: "40–59", share: 20, color: "bg-[#7fb08f]" },
-  { name: "Merit", range: "60–69", share: 10, color: "bg-[#4fa3b0]" },
-  { name: "Distinction", range: "70–100", share: 30, color: "bg-[#6e94ff]" },
+const RULES = [
+  ["One number per student", "Issued once, never twice."],
+  ["Balances are worked out", "Never typed in by hand."],
+  ["Deadlines decide uploads", "Late work accepted and flagged."],
+  ["Marks shown when published", "Changes need a reason."],
 ];
 
-/** Landing page, direction A (D-055): white, navy ink, one blue. */
+const tick = <Check className="size-[18px] shrink-0 text-[#4ade80]" strokeWidth={2.6} aria-hidden />;
+
+/** Landing page (D-103): navy hero with grid texture + live record card, rules strip, two doors, steps, grade scale, CTA. */
 export default async function Landing() {
   // A real student's record is only shown publicly in demo mode (fictional seed data). See D-048.
   const rec = demoMode() ? await landingRecord() : null;
 
   return (
     <div className="flex flex-1 flex-col bg-white">
-      <header className="border-b">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
-          <Brand />
+      <LandingNav sections={MENU} />
+      <section className="hero-grid relative isolate overflow-hidden bg-navy text-white">
+        <HeroBackdrop />
+        <header className="relative mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-8">
+          <Brand tone="light" />
           <nav className="flex items-center gap-7 text-sm font-medium">
-            <a href="#how-it-works" className="hidden rounded-sm text-muted-foreground hover:text-ink sm:inline">How it works</a>
-            <a href="#grading" className="hidden rounded-sm text-muted-foreground hover:text-ink sm:inline">Grading</a>
-            <Link href="/login" className="inline-flex h-10 items-center rounded-lg bg-registry px-4 font-semibold text-white transition-colors hover:bg-registry-deep">Sign in</Link>
+            {MENU.map((m) => <a key={m.id} href={`#${m.id}`} className="hidden rounded-sm text-mist hover:text-white md:inline">{m.label}</a>)}
+            <Link href="/login" className="inline-flex h-11 items-center rounded-xl bg-white px-5 font-bold text-navy transition-colors hover:bg-[#e9effd]">Sign in</Link>
           </nav>
+        </header>
+
+        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pt-10 pb-24 sm:px-8 lg:grid-cols-[1fr_minmax(0,30rem)] lg:pt-16">
+          <div className="max-w-xl">
+            <p className="inline-flex items-center gap-2 rounded-full bg-sky/15 px-3 py-1.5 text-[13px] font-semibold text-[#afc3ff]">
+              <span className="size-[7px] rounded-full bg-[#4ade80]" aria-hidden />Student records for the Registry office
+            </p>
+            <h1 className="mt-6 text-[2.75rem] leading-[1.02] font-extrabold tracking-[-0.035em] sm:text-[3.5rem]">
+              Every student record, <span className="text-sky">from enrolment to results.</span>
+            </h1>
+            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-mist">
+              Staff enrol students, set fee plans and publish marks. Students see what they owe, hand in coursework and read their results. One database, the same rules for everyone.
+            </p>
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link href="/login" className="inline-flex h-[52px] items-center gap-2.5 rounded-xl bg-registry px-6 text-[15px] font-bold text-white transition-colors hover:bg-registry-deep">
+                Sign in to the Registry <ArrowRight className="size-4" strokeWidth={2.4} aria-hidden />
+              </Link>
+              <a href="#how-it-works" className="inline-flex h-[52px] items-center rounded-xl border border-white/25 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-white/10">See how it works</a>
+            </div>
+            <ul className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm text-mist">
+              {["Rules checked on the server", "Separate staff and student access", "Every change on the record"].map((t) => (
+                <li key={t} className="flex items-center gap-2">{tick}{t}</li>
+              ))}
+            </ul>
+          </div>
+
+          {rec ? <RecordCard rec={rec} /> : <EntryCard />}
         </div>
-      </header>
+      </section>
+
+      <section aria-label="Core rules" className="border-b">
+        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-7 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
+          {RULES.map(([title, sub]) => (
+            <div key={title}><p className="text-[15px] font-extrabold text-ink">{title}</p><p className="mt-1 text-sm text-muted-foreground">{sub}</p></div>
+          ))}
+        </div>
+      </section>
 
       <main className="flex-1">
-        <section className="bg-[linear-gradient(#f5f8fe,#ffffff)]">
-          <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pt-14 pb-20 sm:px-8 lg:grid-cols-[1fr_minmax(0,29rem)] lg:pt-20">
-            <div className="max-w-xl">
-              <p className="inline-flex rounded-full bg-registry-tint px-3 py-1.5 text-[13px] font-semibold text-registry">Student records for the Registry office</p>
-              <h1 className="mt-5 text-[2.5rem] leading-[1.06] font-extrabold tracking-[-0.03em] text-ink sm:text-[3.25rem]">
-                Enrolment, fees and results in one student record.
-              </h1>
-              <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-muted-foreground">
-                Registry staff enrol students, set fee plans and publish marks. Students see what they owe, hand in coursework and read their results.
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/login" className={btn.primary}>Sign in</Link>
-                <a href="#how-it-works" className={btn.outline}>See how it works</a>
+        <section id="doors" className="scroll-mt-16 mx-auto max-w-6xl px-4 pt-24 pb-10 sm:px-8">
+          <p className="text-[13px] font-bold tracking-[0.08em] text-registry uppercase">Two doors, one record</p>
+          <h2 className="mt-2.5 max-w-2xl text-3xl font-extrabold tracking-tight text-ink sm:text-[2.5rem] sm:leading-[1.1]">The Registry runs it. Students live in it.</h2>
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            <div className="flex flex-col gap-5 rounded-3xl border border-[#e1e8f5] bg-[#f3f6fc] p-8">
+              <div className="flex items-center gap-3">
+                <span className="flex size-11 items-center justify-center rounded-xl bg-registry text-white"><LayoutGrid className="size-[22px]" aria-hidden /></span>
+                <h3 className="text-[22px] font-extrabold text-ink">Staff panel</h3>
               </div>
-              <ul className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-sm text-muted-foreground">
-                {["Rules checked on the server", "Separate staff and student access"].map((t) => (
-                  <li key={t} className="flex items-center gap-2"><Check className="size-[18px] text-ok" strokeWidth={2.6} aria-hidden />{t}</li>
+              <p className="leading-relaxed text-[#4a5a72]">See what needs attention today: overdue fees by age, late work to grade, results ready to publish. Enrol, bill and grade from one place.</p>
+              <ul className="grid gap-2 text-sm text-[#4a5a72]">
+                {["Overdue balances grouped by age", "Gradebook with late flags", "Publish or withhold results"].map((t) => (
+                  <li key={t} className="flex items-center gap-2"><Check className="size-4 text-registry" strokeWidth={2.6} aria-hidden />{t}</li>
                 ))}
               </ul>
+              <Link href="/login" className="mt-auto inline-flex h-12 w-fit items-center rounded-xl bg-navy px-5 text-sm font-bold text-white transition-colors hover:bg-navy-3">Staff sign in</Link>
             </div>
-
-            {rec ? <RecordCard rec={rec} /> : <EntryCard />}
+            <div className="flex flex-col gap-5 rounded-3xl bg-portal p-8 text-white">
+              <div className="flex items-center gap-3">
+                <span className="flex size-11 items-center justify-center rounded-xl bg-saffron text-[#2a1a00]"><GraduationCap className="size-[22px]" aria-hidden /></span>
+                <h3 className="font-portal text-[22px] font-extrabold">Student portal</h3>
+              </div>
+              <p className="leading-relaxed text-[#cfcbf2]">What you owe and when, every deadline at a glance, coursework uploads and published results, in one calm screen.</p>
+              <ul className="grid gap-2 text-sm text-[#cfcbf2]">
+                {["Fees ring and installment dates", "Countdown to the next deadline", "Marks the moment they're published"].map((t) => (
+                  <li key={t} className="flex items-center gap-2"><Check className="size-4 text-saffron" strokeWidth={2.6} aria-hidden />{t}</li>
+                ))}
+              </ul>
+              <Link href="/login" className="mt-auto inline-flex h-12 w-fit items-center rounded-xl bg-saffron px-5 text-sm font-bold text-[#2a1a00] transition-colors hover:bg-[#f5b95c]">Student sign in</Link>
+            </div>
           </div>
+          <p className="mt-5 text-sm text-muted-foreground">Both use the same sign-in. Your email decides which panel opens.</p>
         </section>
 
-        <section id="how-it-works" className="scroll-mt-4 mx-auto max-w-6xl px-4 py-20 sm:px-8">
-          <h2 className="text-3xl font-bold tracking-tight text-ink">How a student moves through the Registry</h2>
-          <p className="mt-3 max-w-2xl text-muted-foreground">Four steps, each one a screen. Every rule below is enforced by the server and the database, not just the form.</p>
-          <ol className="mt-12 grid gap-x-8 gap-y-10 border-t-2 border-ink sm:grid-cols-2 lg:grid-cols-4">
+        <section id="how-it-works" className="scroll-mt-16 mx-auto max-w-6xl px-4 pt-16 pb-24 sm:px-8">
+          <p className="text-[13px] font-bold tracking-[0.08em] text-registry uppercase">How it works</p>
+          <h2 className="mt-2.5 text-3xl font-extrabold tracking-tight text-ink sm:text-[2.5rem] sm:leading-[1.1]">Four steps. Every rule enforced by the server.</h2>
+          <ol className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {STAGES.map((s, i) => (
-              <li key={s.name} className="pt-6">
-                <p className="text-sm font-bold text-registry tabular-nums">Step {i + 1}</p>
-                <h3 className="mt-1.5 text-lg font-bold text-ink">{s.name}</h3>
-                <p className="mt-2 font-semibold leading-snug">{s.rule}</p>
-                <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{s.detail}</p>
+              <li key={s.name} className="rounded-2xl border bg-white p-6 transition-shadow hover:shadow-[0_16px_40px_-24px_rgba(11,20,36,0.35)]">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-navy font-extrabold text-white tabular-nums">{i + 1}</span>
+                  <h3 className="text-xl font-extrabold text-ink">{s.name}</h3>
+                </div>
+                <p className="mt-4 leading-snug font-bold">{s.rule}</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.detail}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section id="grading" className="scroll-mt-4 bg-ink text-white">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-8 lg:grid-cols-[minmax(0,22rem)_1fr]">
-            <div>
-              <h2 className="text-3xl font-bold tracking-tight">One grading scale, applied the same way everywhere</h2>
-              <p className="mt-4 leading-relaxed text-[#b7c2d3]">A mark from 0 to 100 becomes a band. The database works it out, so the gradebook, the transcript and the student view always agree.</p>
-            </div>
-            <div>
-              <div className="flex h-3.5 overflow-hidden rounded-full">
-                {BANDS.map((b) => <div key={b.name} className={b.color} style={{ width: `${b.share}%` }} />)}
-              </div>
-              <div className="mt-3 flex text-sm">
-                {BANDS.map((b) => (
-                  <div key={b.name} style={{ width: `${b.share}%` }} className="min-w-0 pr-2">
-                    <p className="truncate font-bold">{b.name}</p>
-                    <p className="text-[#b7c2d3] tabular-nums">{b.range}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+        <section id="grading" className="scroll-mt-16 bg-navy text-white">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-8"><GradeTry /></div>
         </section>
 
-        <section id="sign-in" aria-label="Sign in" className="scroll-mt-4 mx-auto max-w-6xl px-4 py-20 sm:px-8">
-          <div className="grid gap-5 md:grid-cols-2">
-            <div className="rounded-2xl border p-8">
-              <h2 className="text-xl font-bold text-ink">Registry staff</h2>
-              <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">Enrol students, take payments and see who is overdue, set deadlines and publish marks.</p>
-              <Link href="/login" className="inline-flex h-11 items-center rounded-lg bg-registry px-5 text-[15px] font-semibold text-white transition-colors hover:bg-registry-deep">Sign in to the Registry</Link>
+        <section id="sign-in" aria-label="Sign in" className="scroll-mt-16 mx-auto max-w-6xl px-4 py-20 sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-7 rounded-[28px] bg-registry px-8 py-12 text-white sm:px-14">
+            <div className="max-w-xl">
+              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Ready when the term starts.</h2>
+              <p className="mt-3 text-[17px] leading-relaxed text-[#dce5fb]">One sign-in for staff and students. The system works out which panel you belong in.</p>
             </div>
-            <div className="rounded-2xl border bg-canvas p-8">
-              <h2 className="text-xl font-bold text-ink">Students</h2>
-              <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">Check what you owe and when, upload coursework before the deadline and read your results.</p>
-              <Link href="/login" className="inline-flex h-11 items-center rounded-lg bg-portal px-5 text-[15px] font-semibold text-white transition-colors hover:bg-portal-deep">Sign in to your portal</Link>
-            </div>
+            <Link href="/login" className="inline-flex h-[54px] items-center rounded-xl bg-white px-7 text-[15px] font-extrabold text-navy transition-colors hover:bg-[#e9effd]">Sign in</Link>
           </div>
-          <p className="mt-5 text-sm text-muted-foreground">Both use the same sign-in. Your email decides which panel opens.</p>
         </section>
       </main>
 
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-muted-foreground sm:px-8">
           <p>Built for the PEN Global technical assessment with Next.js, PostgreSQL and Prisma.</p>
-          <p>Demo data is fictional and reset by <code className="text-ink">npm run db:seed</code>.</p>
+          <p>Times in UTC · Demo data is fictional and reset by <code className="text-ink">npm run db:seed</code>.</p>
         </div>
       </footer>
     </div>
@@ -163,7 +193,8 @@ function RecordCard({ rec }: { rec: Rec }) {
   const shown = installments.slice(0, 4);
 
   return (
-    <figure className="overflow-hidden rounded-2xl border bg-white shadow-[0_24px_48px_-24px_rgba(15,27,45,0.28)]">
+    <div className="relative pt-5 pb-12 text-ink">
+    <figure className="overflow-hidden rounded-[20px] bg-white shadow-[0_30px_80px_rgba(0,0,0,0.45)]">
       <div className="flex items-center justify-between gap-3 border-b px-6 py-4">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-registry-tint text-sm font-bold text-registry" aria-hidden>{initials(student.fullName)}</span>
@@ -212,6 +243,13 @@ function RecordCard({ rec }: { rec: Rec }) {
       )}
       <figcaption className="border-t px-6 py-2.5 text-xs text-muted-foreground">Sample record from the demo data, read live from the database.</figcaption>
     </figure>
+      {/* D-103: floating notes state rules the card illustrates (no invented events). */}
+      <div className="absolute bottom-0 left-2 flex items-center gap-3 rounded-2xl border border-white/10 bg-navy-2 px-4 py-3 text-white shadow-[0_18px_40px_rgba(0,0,0,0.4)] sm:-left-8">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-[#4ade80]/15"><Check className="size-4 text-[#4ade80]" strokeWidth={2.6} aria-hidden /></span>
+        <div className="leading-tight"><p className="text-sm font-bold">Payments clear the oldest first</p><p className="mt-0.5 text-xs text-mist">Balance worked out by the database</p></div>
+      </div>
+      <span className="absolute top-0 right-2 rounded-xl bg-saffron px-3.5 py-2 text-[13px] font-bold text-[#2a1a00] shadow-[0_14px_30px_rgba(0,0,0,0.35)] sm:-right-5">Live demo record</span>
+    </div>
   );
 }
 
@@ -228,11 +266,11 @@ function Figure({ label, value, className }: { label: string; value: string; cla
 function EntryCard() {
   return (
     <div className="grid gap-3">
-      <Link href="/login" className="rounded-2xl bg-registry p-7 text-white transition-colors hover:bg-registry-deep">
+      <Link href="/login" className="rounded-2xl bg-registry p-7 text-white shadow-[0_24px_60px_rgba(0,0,0,0.35)] transition-colors hover:bg-registry-deep">
         <p className="text-sm text-white/75">Registry staff</p>
         <p className="mt-1 text-xl font-bold">Sign in to the Registry</p>
       </Link>
-      <Link href="/login" className="rounded-2xl bg-portal p-7 text-white transition-colors hover:bg-portal-deep">
+      <Link href="/login" className="rounded-2xl border border-white/10 bg-portal p-7 text-white shadow-[0_24px_60px_rgba(0,0,0,0.35)] transition-colors hover:bg-portal-deep">
         <p className="text-sm text-white/75">Students</p>
         <p className="mt-1 text-xl font-bold">Sign in to your portal</p>
       </Link>

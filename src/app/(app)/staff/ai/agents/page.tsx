@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/session";
+import { pageStaff } from "@/lib/session";
 import { agentActivityToday } from "@/server/ai/queries";
 import { AgentChip, Page, PageHead, TopBar, card } from "@/components/agentic/bits";
 import { AGENT_META } from "@/components/agentic/meta";
@@ -14,7 +14,7 @@ const AGENTS = [
 ];
 
 export default async function AgentsPage() {
-  await requireStaff();
+  await pageStaff();
   const today = await agentActivityToday();
   return (
     <>

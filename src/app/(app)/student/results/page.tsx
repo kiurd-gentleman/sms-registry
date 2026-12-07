@@ -5,13 +5,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ClassBadge } from "@/components/badges";
 import { GradeScale } from "@/components/grade-scale";
-import { requireStudent } from "@/lib/session";
+import { pageStudent } from "@/lib/session";
 import { formatDate } from "@/lib/format";
 import { studentMarksheet } from "@/server/results";
 
 /** Reads only from the v_student_marksheet view: unpublished drafts do not exist from here. */
 export default async function MyResultsPage(props: PageProps<"/student/results">) {
-  const me = await requireStudent();
+  const me = await pageStudent();
   const sp = await props.searchParams;
   const { items: rows, info } = paginate(await studentMarksheet(me.id), pageParam(sp.page));
   return (

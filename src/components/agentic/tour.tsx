@@ -7,7 +7,7 @@ const STEPS = [
   { title: "Ask in plain words", body: "Type a question on Home, like you would ask a colleague. No codes or special words needed." },
   { title: "The agents look it up", body: "A coordinator hands parts of your question to the right agents. You can watch each step, or just wait for the answer." },
   { title: "You decide on any change", body: "Agents never change the registry on their own. If something should change, you see before and after, and nothing happens until you approve." },
-  { title: "Where to find things", body: "Everything is under AI assistant in the side menu: Ask, My tasks, Needs my decision, Activity log and Agents. Take this tour again any time from the Ask page." },
+  { title: "Where to find things", body: "Everything is under AI assistant in the side menu: Ask, My tasks, Needs my decision and Settings. The Activity log and the agents list are linked from the Ask page. Take this tour again any time from the Ask page." },
 ];
 const SEEN = "ag_tour_seen";
 

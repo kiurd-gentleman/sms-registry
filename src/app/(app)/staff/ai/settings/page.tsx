@@ -1,4 +1,4 @@
-import { requireStaff } from "@/lib/session";
+import { pageStaff } from "@/lib/session";
 import { aiConfig } from "@/lib/ai/config";
 import { AI_MODES, aiStatus, connectionView } from "@/server/ai/connection";
 import { Page, PageHead, TopBar, card } from "@/components/agentic/bits";
@@ -7,7 +7,7 @@ import { ConnectionSettings } from "@/components/agentic/connection-settings";
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
-  await requireStaff();
+  await pageStaff();
   const [status, conn] = await Promise.all([aiStatus(), connectionView()]);
   return (
     <>

@@ -124,7 +124,7 @@ export async function modulesForSelect() {
 // ───────── Student: assessments & submissions ─────────
 
 export async function listAssessmentsForStudent(studentId: string) {
-  const student = await prisma.student.findUnique({ where: { id: studentId } });
+  const student = await prisma.student.findUnique({ where: { id: studentId }, include: { programme: true } });
   if (!student) throw notFound("Student");
   const rows = await prisma.assessment.findMany({
     where: { module: { programmeId: student.programmeId } },
@@ -162,7 +162,7 @@ export async function submitWork(studentId: string, assessmentId: string, file: 
   if (!file || file.size === 0) throw new AppError(400, "VALIDATION", "Choose a PDF or DOCX file to upload.", { file: "Required." });
   if (file.size > appConfig.maxUploadBytes) throw new AppError(400, "FILE_TOO_LARGE", "The file is larger than 10 MB.", { file: "Max 10 MB." });
 
-  const student = await prisma.student.findUnique({ where: { id: studentId } });
+  const student = await prisma.student.findUnique({ where: { id: studentId }, include: { programme: true } });
   if (!student) throw notFound("Student");
   if (student.status !== "ENROLLED") {
     throw new AppError(403, "NOT_ENROLLED", `Only enrolled students can submit work. Your status is ${student.status.toLowerCase()}.`);

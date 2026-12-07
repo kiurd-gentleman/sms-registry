@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { prisma } from "./db";
 import { AppError, forbidden } from "./errors";
 import { createToken, readToken, type TokenPayload } from "./token";
@@ -66,5 +67,23 @@ export async function requireStaff() {
 export async function requireStudent() {
   const s = await requireSession();
   if (s.role !== "student") throw forbidden("Students only.");
+  return s.student;
+}
+
+/*
+ * Page guards (D-105). Pages and their layout render in parallel, so a page can run before the layout's redirect.
+ * Pages use these, which send the visitor to the right place; API routes and actions keep requireStaff/requireStudent (401/403).
+ */
+export async function pageStaff() {
+  const s = await getSession();
+  if (!s) redirect("/login");
+  if (s.role !== "staff") redirect("/student");
+  return s.staff;
+}
+
+export async function pageStudent() {
+  const s = await getSession();
+  if (!s) redirect("/login");
+  if (s.role !== "student") redirect("/staff");
   return s.student;
 }

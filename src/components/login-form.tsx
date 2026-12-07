@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Brand } from "@/components/brand";
+import { HeroBackdrop } from "@/components/hero-backdrop";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,9 +45,10 @@ export function LoginForm({ demo }: { demo: DemoAccounts | null }) {
 
   return (
     <div className="grid min-h-svh bg-white lg:grid-cols-[minmax(0,28rem)_1fr]">
-      <aside className="flex flex-col justify-between gap-10 bg-ink px-8 py-8 text-white lg:px-10 lg:py-10">
-        <Brand tone="light" />
-        <div className="grid gap-6">
+      <aside className="relative isolate flex flex-col justify-between gap-10 overflow-hidden bg-ink px-8 py-8 text-white lg:px-10 lg:py-10">
+        <HeroBackdrop variant="panel" />
+        <Brand tone="light" className="relative" />
+        <div className="relative grid gap-6">
           <p className="text-[1.75rem] leading-tight font-bold tracking-tight">One sign-in for the Registry and its students.</p>
           <ul className="grid gap-3 text-sm">
             <li className="flex items-center gap-3 rounded-xl bg-white/6 px-4 py-3">

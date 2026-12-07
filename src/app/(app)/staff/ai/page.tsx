@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/session";
+import { pageStaff } from "@/lib/session";
 import { aiStatus } from "@/server/ai/connection";
 import { homeStats, listDecisions, listTasks } from "@/server/ai/queries";
 import { AskBox } from "@/components/agentic/ask-box";
@@ -29,7 +29,7 @@ function greeting() {
 }
 
 export default async function AgenticHome() {
-  const staff = await requireStaff();
+  const staff = await pageStaff();
   const status = await aiStatus();
   const [stats, waiting, tasks] = await Promise.all([homeStats(staff.id), listDecisions("waiting"), listTasks(staff.id, { take: 8 })]);
   const working = tasks.filter((t) => t.state === "working");
@@ -119,6 +119,7 @@ export default async function AgenticHome() {
                   <div key={l as string}><dd className="text-[24px] font-semibold">{v}</dd><dt className="text-[13px] text-ag-muted">{l}</dt></div>
                 ))}
               </dl>
+              <Link href="/staff/ai/activity" className="mt-4 inline-block text-[14px] text-ag-accent no-underline hover:underline">Open the Activity log</Link>
             </section>
             <section aria-labelledby="who-h" className={`${card} p-5`}>
               <h2 id="who-h" className="text-[15px] font-semibold">Who does what</h2>

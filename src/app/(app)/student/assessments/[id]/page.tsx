@@ -1,13 +1,13 @@
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LateBadge } from "@/components/badges";
-import { requireStudent } from "@/lib/session";
+import { pageStudent } from "@/lib/session";
 import { formatDateTime, formatDuration } from "@/lib/format";
 import { getAssessmentForStudent } from "@/server/assessments";
 import { UploadForm } from "./upload-form";
 
 export default async function SubmitPage(props: PageProps<"/student/assessments/[id]">) {
-  const me = await requireStudent();
+  const me = await pageStudent();
   const { id } = await props.params;
   const { student, assessment: a, window: w } = await getAssessmentForStudent(me.id, id);
   const versions = a.submission?.versions ?? [];
@@ -15,7 +15,7 @@ export default async function SubmitPage(props: PageProps<"/student/assessments/
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Breadcrumbs items={[{ label: "Home", href: "/student" }, { label: "Assessments", href: "/student#assessments" }, { label: a.title }]} />
+        <Breadcrumbs items={[{ label: "Home", href: "/student" }, { label: "Assessments", href: "/student/assessments" }, { label: a.title }]} />
         <h1 className="text-3xl font-bold tracking-tight text-primary">{a.title}</h1>
         <p className="text-sm text-muted-foreground">{a.module.code}: {a.module.title}</p>
         <p className="mt-2 text-sm">Deadline <b>{formatDateTime(a.deadline)}</b>{a.closesAt ? <> · final cut-off {formatDateTime(a.closesAt)}</> : " · no cut-off"}</p>

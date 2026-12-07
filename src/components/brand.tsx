@@ -1,36 +1,30 @@
 import Link from "next/link";
+import { LogoMark } from "@/components/logo";
 import { cn } from "@/lib/utils";
 
 /**
- * Wordmark (D-055). `variant` picks the mark: "registry" = blue tile with ledger lines,
- * "portal" = saffron disc with a mortarboard. `tone` is the surface it sits on.
+ * Logo + wordmark (D-055, mark D-116). `variant` picks the palette: "registry" (blue) or "portal" (saffron, student
+ * portal); the mark is the same drawing. `tone` is the surface it sits on. `link={false}` when it's already inside a link.
  */
 export function Brand({
   tone = "dark",
   variant = "registry",
   label = "SMS Registry",
+  link = true,
   className,
 }: {
   tone?: "dark" | "light";
   variant?: "registry" | "portal";
   label?: string;
+  link?: boolean;
   className?: string;
 }) {
-  return (
-    <Link href="/" className={cn("inline-flex items-center gap-2.5 rounded-md", className)} aria-label="SMS Registry home">
-      {variant === "registry" ? (
-        <svg viewBox="0 0 30 30" className="size-7 shrink-0" aria-hidden>
-          <rect width="30" height="30" rx="7" fill="var(--registry)" />
-          <path d="M9 10h12M9 15h8M9 20h12" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 32 32" className="size-7 shrink-0" aria-hidden>
-          <circle cx="16" cy="16" r="15" fill="var(--saffron)" />
-          <path d="M9 13l7-4 7 4-7 4z" fill="var(--portal)" />
-          <path d="M12 15v5c2 1.6 6 1.6 8 0v-5" stroke="var(--portal)" strokeWidth="2" fill="none" />
-        </svg>
-      )}
+  const inner = (
+    <>
+      <LogoMark palette={variant} className="size-8" />
       <span className={cn("text-[16px] font-bold tracking-tight", tone === "light" ? "text-white" : "text-ink")}>{label}</span>
-    </Link>
+    </>
   );
+  const cls = cn("inline-flex items-center gap-2.5 rounded-md", className);
+  return link ? <Link href="/" className={cls} aria-label="SMS Registry home">{inner}</Link> : <span className={cls}>{inner}</span>;
 }

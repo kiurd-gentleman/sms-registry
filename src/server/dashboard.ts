@@ -5,7 +5,7 @@ import { overdueReport } from "./fees";
 export async function registryDashboard() {
   const now = new Date();
   const in14 = new Date(now.getTime() + 14 * 864e5);
-  const [byStatus, overdue, lateUngraded, drafts, upcoming] = await Promise.all([
+  const [byStatus, overdue, lateUngraded, drafts, upcoming, enrolledByProgramme] = await Promise.all([
     prisma.student.groupBy({ by: ["status"], _count: { _all: true } }),
     overdueReport(),
     prisma.$queryRaw<{ submission_id: string; student_id: string; student_number: string; full_name: string; assessment_id: string; title: string; deadline: Date; last_submitted_at: Date }[]>`
@@ -22,13 +22,16 @@ export async function registryDashboard() {
       include: { module: true, _count: { select: { submissions: true } } },
       orderBy: { deadline: "asc" },
     }),
+    // D-103: "x of y handed in" on upcoming deadlines; y = students enrolled on the module's programme.
+    prisma.student.groupBy({ by: ["programmeId"], where: { status: "ENROLLED" }, _count: { _all: true } }),
   ]);
+  const expected = new Map(enrolledByProgramme.map((r) => [r.programmeId, r._count._all]));
   const counts = Object.fromEntries(byStatus.map((r) => [r.status, r._count._all])) as Record<string, number>;
   return {
     counts: { ENROLLED: counts.ENROLLED ?? 0, DEFERRED: counts.DEFERRED ?? 0, WITHDRAWN: counts.WITHDRAWN ?? 0, COMPLETED: counts.COMPLETED ?? 0 },
     overdue,
     lateUngraded,
     readyToPublish: { students: drafts.length, grades: drafts.reduce((a, d) => a + d._count._all, 0) },
-    upcoming,
+    upcoming: upcoming.map((a) => ({ ...a, expected: expected.get(a.module.programmeId) ?? 0 })),
   };
 }

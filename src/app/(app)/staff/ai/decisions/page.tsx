@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/session";
+import { pageStaff } from "@/lib/session";
 import { listDecisions } from "@/server/ai/queries";
 import { Page, PageHead, StatusDot, TopBar, card, timeOf, dayLabel } from "@/components/agentic/bits";
 import { DecisionCard } from "@/components/agentic/decision-card";
@@ -9,7 +9,7 @@ import { DECISION_META } from "@/components/agentic/meta";
 export const metadata = { title: "Needs my decision" };
 
 export default async function DecisionsPage({ searchParams }: PageProps<"/staff/ai/decisions">) {
-  await requireStaff();
+  await pageStaff();
   const tab = (await searchParams).tab === "decided" ? "decided" : "waiting";
   const [waiting, decided] = await Promise.all([listDecisions("waiting"), tab === "decided" ? listDecisions("decided") : Promise.resolve([])]);
 
