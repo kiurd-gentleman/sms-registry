@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Check, GraduationCap, LayoutGrid } from "lucide-react";
+import { ArrowRight, BadgeCheck, Calculator, CalendarClock, Check, GraduationCap, IdCard, LayoutGrid } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { GradeTry } from "@/components/grade-try";
 import { LandingNav } from "@/components/landing-nav";
@@ -49,6 +49,8 @@ const RULES = [
   ["Marks shown when published", "Changes need a reason."],
 ];
 
+const RULE_ICONS = [IdCard, Calculator, CalendarClock, BadgeCheck];
+
 const tick = <Check className="size-[18px] shrink-0 text-[#4ade80]" strokeWidth={2.6} aria-hidden />;
 
 /** Landing page (D-103): navy hero with grid texture + live record card, rules strip, two doors, steps, grade scale, CTA. */
@@ -59,9 +61,9 @@ export default async function Landing() {
   return (
     <div className="flex flex-1 flex-col bg-white">
       <LandingNav sections={MENU} />
-      <section className="hero-grid relative isolate overflow-hidden bg-navy text-white">
+      <section className="hero-grid relative isolate overflow-hidden bg-navy text-white lg:flex lg:min-h-svh lg:flex-col">
         <HeroBackdrop />
-        <header className="relative mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-8">
+        <header className="relative mx-auto flex w-full max-w-[92rem] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-8 xl:px-12">
           <Brand tone="light" />
           <nav className="flex items-center gap-7 text-sm font-medium">
             {MENU.map((m) => <a key={m.id} href={`#${m.id}`} className="hidden rounded-sm text-mist hover:text-white md:inline">{m.label}</a>)}
@@ -69,24 +71,24 @@ export default async function Landing() {
           </nav>
         </header>
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pt-10 pb-24 sm:px-8 lg:grid-cols-[1fr_minmax(0,30rem)] lg:pt-16">
-          <div className="max-w-xl">
+        <div className="relative mx-auto grid max-w-[92rem] grid-cols-[minmax(0,1fr)] items-center gap-14 px-4 pt-10 pb-24 sm:px-8 xl:px-12 lg:w-full lg:flex-1 lg:grid-cols-[1fr_minmax(0,34rem)] lg:content-center lg:py-[clamp(1rem,4svh,3rem)] xl:gap-20">
+          <div className="max-w-2xl">
             <p className="inline-flex items-center gap-2 rounded-full bg-sky/15 px-3 py-1.5 text-[13px] font-semibold text-[#afc3ff]">
               <span className="size-[7px] rounded-full bg-[#4ade80]" aria-hidden />Student records for the Registry office
             </p>
-            <h1 className="mt-6 text-[2.75rem] leading-[1.02] font-extrabold tracking-[-0.035em] sm:text-[3.5rem]">
+            <h1 className="mt-6 text-[2.75rem] leading-[1.02] font-extrabold tracking-[-0.035em] sm:text-[3.5rem] lg:mt-[clamp(0.75rem,2.6svh,1.5rem)] lg:text-[clamp(2.6rem,min(6.4svh,4.2vw),4rem)]">
               Every student record, <span className="text-sky">from enrolment to results.</span>
             </h1>
-            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-mist">
+            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-mist lg:mt-[clamp(0.75rem,2.6svh,1.5rem)]">
               Staff enrol students, set fee plans and publish marks. Students see what they owe, hand in coursework and read their results. One database, the same rules for everyone.
             </p>
-            <div className="mt-9 flex flex-wrap gap-3">
+            <div className="mt-9 flex flex-wrap gap-3 lg:mt-[clamp(1rem,3.6svh,2.25rem)]">
               <Link href="/login" className="inline-flex h-[52px] items-center gap-2.5 rounded-xl bg-registry px-6 text-[15px] font-bold text-white transition-colors hover:bg-registry-deep">
                 Sign in to the Registry <ArrowRight className="size-4" strokeWidth={2.4} aria-hidden />
               </Link>
               <a href="#how-it-works" className="inline-flex h-[52px] items-center rounded-xl border border-white/25 px-6 text-[15px] font-semibold text-white transition-colors hover:bg-white/10">See how it works</a>
             </div>
-            <ul className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm text-mist">
+            <ul className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm text-mist lg:mt-[clamp(1rem,4svh,2.5rem)]">
               {["Rules checked on the server", "Separate staff and student access", "Every change on the record"].map((t) => (
                 <li key={t} className="flex items-center gap-2">{tick}{t}</li>
               ))}
@@ -97,16 +99,23 @@ export default async function Landing() {
         </div>
       </section>
 
-      <section aria-label="Core rules" className="border-b">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-7 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
-          {RULES.map(([title, sub]) => (
-            <div key={title}><p className="text-[15px] font-extrabold text-ink">{title}</p><p className="mt-1 text-sm text-muted-foreground">{sub}</p></div>
-          ))}
-        </div>
+      {/* D-133: the four core rules on a Registry Tint band, so the strip reads as its own section between the navy hero and the white page. */}
+      <section aria-label="Core rules" className="border-y border-[#dbe5fb] bg-registry-tint">
+        <ul className="mx-auto grid max-w-[92rem] gap-x-8 gap-y-6 px-4 py-8 sm:grid-cols-2 sm:px-8 xl:px-12 lg:grid-cols-4 lg:gap-0">
+          {RULES.map(([title, sub], i) => {
+            const Icon = RULE_ICONS[i]!;
+            return (
+              <li key={title} className={cn("flex items-start gap-3.5", i > 0 && "lg:border-l lg:border-[#d3def8] lg:pl-8", i < RULES.length - 1 && "lg:pr-8")}>
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-white text-registry shadow-[0_0_0_1px_rgba(36,87,214,0.12)]"><Icon className="size-5" strokeWidth={2} aria-hidden /></span>
+                <span><span className="block text-[15px] font-extrabold text-ink">{title}</span><span className="mt-1 block text-sm text-[#4a5a72]">{sub}</span></span>
+              </li>
+            );
+          })}
+        </ul>
       </section>
 
       <main className="flex-1">
-        <section id="doors" className="scroll-mt-16 mx-auto max-w-6xl px-4 pt-24 pb-10 sm:px-8">
+        <section id="doors" className="scroll-mt-16 mx-auto max-w-[92rem] px-4 pt-24 pb-10 sm:px-8 xl:px-12">
           <p className="text-[13px] font-bold tracking-[0.08em] text-registry uppercase">Two doors, one record</p>
           <h2 className="mt-2.5 max-w-2xl text-3xl font-extrabold tracking-tight text-ink sm:text-[2.5rem] sm:leading-[1.1]">The Registry runs it. Students live in it.</h2>
           <div className="mt-10 grid gap-6 md:grid-cols-2">
@@ -140,7 +149,7 @@ export default async function Landing() {
           <p className="mt-5 text-sm text-muted-foreground">Both use the same sign-in. Your email decides which panel opens.</p>
         </section>
 
-        <section id="how-it-works" className="scroll-mt-16 mx-auto max-w-6xl px-4 pt-16 pb-24 sm:px-8">
+        <section id="how-it-works" className="scroll-mt-16 mx-auto max-w-[92rem] px-4 pt-16 pb-24 sm:px-8 xl:px-12">
           <p className="text-[13px] font-bold tracking-[0.08em] text-registry uppercase">How it works</p>
           <h2 className="mt-2.5 text-3xl font-extrabold tracking-tight text-ink sm:text-[2.5rem] sm:leading-[1.1]">Four steps. Every rule enforced by the server.</h2>
           <ol className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -158,10 +167,10 @@ export default async function Landing() {
         </section>
 
         <section id="grading" className="scroll-mt-16 bg-navy text-white">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-8"><GradeTry /></div>
+          <div className="mx-auto max-w-[92rem] px-4 py-20 sm:px-8 xl:px-12"><GradeTry /></div>
         </section>
 
-        <section id="sign-in" aria-label="Sign in" className="scroll-mt-16 mx-auto max-w-6xl px-4 py-20 sm:px-8">
+        <section id="sign-in" aria-label="Sign in" className="scroll-mt-16 mx-auto max-w-[92rem] px-4 py-20 sm:px-8 xl:px-12">
           <div className="flex flex-wrap items-center justify-between gap-7 rounded-[28px] bg-registry px-8 py-12 text-white sm:px-14">
             <div className="max-w-xl">
               <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Ready when the term starts.</h2>
@@ -173,7 +182,7 @@ export default async function Landing() {
       </main>
 
       <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-muted-foreground sm:px-8">
+        <div className="mx-auto flex max-w-[92rem] flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-muted-foreground sm:px-8 xl:px-12">
           <p>Built for the PEN Global technical assessment with Next.js, PostgreSQL and Prisma.</p>
           <p>Times in UTC · Demo data is fictional and reset by <code className="text-ink">npm run db:seed</code>.</p>
         </div>
@@ -255,9 +264,9 @@ function RecordCard({ rec }: { rec: Rec }) {
 
 function Figure({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
-    <div className={cn("min-w-0 px-6 py-4", className)}>
+    <div className={cn("min-w-0 px-3 py-4 sm:px-6", className)}>
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 truncate text-lg font-bold tabular-nums">{value}</dd>
+      <dd className="mt-1 truncate text-[15px] font-bold tabular-nums sm:text-lg">{value}</dd>
     </div>
   );
 }

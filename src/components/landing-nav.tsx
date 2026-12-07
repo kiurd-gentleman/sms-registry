@@ -61,7 +61,7 @@ export function LandingNav({ sections }: { sections: { id: string; label: string
       aria-hidden={!shown}
       inert={!shown}
     >
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
+      <header className="mx-auto flex w-full max-w-[92rem] items-center justify-between gap-4 px-4 py-3 sm:px-8 xl:px-12">
         <a href="#top" onClick={toTop} aria-label="SMS Registry, back to top" className="rounded-md"><Brand tone="dark" link={false} /></a>
         <nav aria-label="Page sections" className="relative flex items-center gap-7 text-sm font-medium">
           {sections.map((s) => (
