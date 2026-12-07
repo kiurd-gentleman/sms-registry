@@ -1,3 +1,4 @@
+import { FilterForm, PendingArea } from "@/components/pending-nav";
 import Link from "next/link";
 import { ArrowRight, FileText, Search } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -29,7 +30,7 @@ export default async function ReportsPage(props: PageProps<"/staff/reports">) {
       </div>
 
       <section className="rounded-2xl border bg-card p-5 sm:p-6">
-        <form role="search" className="flex flex-wrap items-end gap-3">
+        <FilterForm action="/staff/reports" role="search" className="flex flex-wrap items-end gap-3">
           <label className="grid flex-[1_1_320px] gap-1.5 text-sm font-medium">
             Find a student
             <span className="relative">
@@ -53,8 +54,9 @@ export default async function ReportsPage(props: PageProps<"/staff/reports">) {
           </label>
           <button className="h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-registry-deep">Search</button>
           {(filters.q || filters.programmeId || filters.status) && <Link href="/staff/reports" className="h-11 content-center px-2 text-sm text-muted-foreground hover:underline">Clear</Link>}
-        </form>
+        </FilterForm>
 
+        <PendingArea>
         {rows.length === 0 ? (
           <p className="mt-6 rounded-xl bg-muted/50 px-4 py-8 text-center text-muted-foreground">No students match. Try part of the name or number.</p>
         ) : (
@@ -78,6 +80,7 @@ export default async function ReportsPage(props: PageProps<"/staff/reports">) {
             ))}
           </ul>
         )}
+        </PendingArea>
         <Pagination info={info} path="/staff/reports" params={sp} noun="students" />
       </section>
     </div>

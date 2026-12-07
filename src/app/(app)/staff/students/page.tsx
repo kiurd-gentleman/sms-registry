@@ -1,3 +1,4 @@
+import { FilterForm } from "@/components/pending-nav";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -36,8 +37,8 @@ export default async function StudentsPage(props: PageProps<"/staff/students">) 
         />
       </div>
 
-      {/* Plain GET form: filters live in the URL, so a filtered list can be bookmarked or shared. */}
-      <form className="flex flex-wrap gap-2" role="search">
+      {/* next/form GET (D-148): filters in the URL (bookmarkable), navigates in-app without a full reload. */}
+      <FilterForm action="/staff/students" className="flex flex-wrap gap-2" role="search">
         <input name="q" defaultValue={filters.q} placeholder="Search name, Student ID or email" aria-label="Search" className={`${inputCls} min-w-64 flex-1`} />
         <select name="programmeId" defaultValue={filters.programmeId ?? ""} aria-label="Programme" className={inputCls}>
           <option value="">All programmes</option>
@@ -53,7 +54,7 @@ export default async function StudentsPage(props: PageProps<"/staff/students">) 
         </select>
         <button className={buttonVariants({ variant: "secondary" })}>Filter</button>
         {filtered && <Link href="/staff/students" className={buttonVariants({ variant: "ghost" })}>Clear</Link>}
-      </form>
+      </FilterForm>
 
       <Card>
         <CardContent>

@@ -1,3 +1,4 @@
+import { FilterForm } from "@/components/pending-nav";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Pagination } from "@/components/pagination";
 import { paginate, pageParam } from "@/lib/pagination";
@@ -44,10 +45,10 @@ export default async function TodayPage(props: PageProps<"/staff">) {
           <h1 className="mt-1 text-[1.75rem] font-extrabold tracking-tight text-ink sm:text-[2rem]">{greeting}. Here&apos;s today.</h1>
         </div>
         <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">
-          <form action="/staff/students" role="search" className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+          <FilterForm action="/staff/students" role="search" className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <input type="search" name="q" placeholder="Find a student or Student ID" aria-label="Find a student" className="h-11 w-full rounded-xl border border-input bg-white pr-3 pl-10 text-sm" />
-          </form>
+          </FilterForm>
           <Link href="/staff/students/new" className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-registry px-4 text-sm font-bold text-white transition-colors hover:bg-registry-deep">
             <Plus className="size-4" aria-hidden />Enrol a student
           </Link>

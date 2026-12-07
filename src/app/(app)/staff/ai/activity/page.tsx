@@ -1,3 +1,4 @@
+import { FilterForm, PendingArea } from "@/components/pending-nav";
 import Link from "next/link";
 import { pageStaff } from "@/lib/session";
 import { activityLog } from "@/server/ai/queries";
@@ -19,7 +20,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/staff/a
       <TopBar trail={[{ label: "AI assistant", href: "/staff/ai" }, { label: "Activity log" }]} />
       <Page>
         <PageHead title="Activity log" sub="Every decision made in Agentic UI: what changed, who decided, and why. Nobody can edit or delete this list." />
-        <form className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-2.5">
+        <FilterForm action="/staff/ai/activity" className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] items-end gap-2.5">
           <div className="flex flex-col gap-1"><label htmlFor="f1" className="text-[13px] text-ag-muted">Student</label><input id="f1" name="q" defaultValue={str("q")} placeholder="Name or ID" className={field} /></div>
           <div className="flex flex-col gap-1"><label htmlFor="f2" className="text-[13px] text-ag-muted">What happened</label>
             <select id="f2" name="status" defaultValue={str("status")} className={field}><option value="">Everything</option><option value="APPROVED">Approved</option><option value="REJECTED">Not changed</option><option value="FAILED">Stopped by the registry</option></select></div>
@@ -28,13 +29,14 @@ export default async function ActivityPage({ searchParams }: PageProps<"/staff/a
           <div className="flex flex-col gap-1"><label htmlFor="f4" className="text-[13px] text-ag-muted">When</label>
             <select id="f4" name="days" defaultValue={String(days)} className={field}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="365">Last year</option></select></div>
           <button className="h-11 rounded-lg border border-ag-line2 bg-ag-surface px-4 text-[14px] text-ag-text">Show</button>
-        </form>
+        </FilterForm>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-ag-muted">
           <span><span className="font-bold text-ag-ok">✓</span> Approved and saved</span>
           <span><span className="font-bold">–</span> Not changed</span>
           <span><span className="font-bold text-ag-bad">!</span> Approved, but stopped by the registry’s rules</span>
         </div>
 
+        <PendingArea className="flex flex-col gap-6">
         {rows.length === 0 ? (
           <p className={`${card} px-5 py-6 text-center text-ag-muted`}>No decisions match these filters.</p>
         ) : (
@@ -64,6 +66,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/staff/a
             </section>
           ))
         )}
+        </PendingArea>
         <p className="text-[14px] text-ag-muted">Changes made directly in the Registry (not through Agentic UI) are in each student’s own history.</p>
       </Page>
     </>

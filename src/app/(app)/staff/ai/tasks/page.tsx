@@ -1,3 +1,4 @@
+import { FilterForm, PendingArea, PendingLink } from "@/components/pending-nav";
 import Link from "next/link";
 import { pageStaff } from "@/lib/session";
 import { listTasks, type TaskState } from "@/server/ai/queries";
@@ -30,24 +31,25 @@ export default async function TasksPage({ searchParams }: PageProps<"/staff/ai/t
       <Page>
         <PageHead title="My tasks" sub="Everything you've asked the agents. Open any task to see the answer again." action={<Link href="/staff/ai" className={btnPrimary}>+ Ask something new</Link>} />
         <div className="flex flex-wrap items-center gap-3">
-          <form className="flex flex-[1_1_320px]" role="search">
+          <FilterForm action="/staff/ai/tasks" className="flex flex-[1_1_320px]" role="search">
             <label htmlFor="q" className="sr-only">Search your tasks</label>
             <input id="q" name="q" defaultValue={q} placeholder="Search by words in the question" className={`${field} w-full`} />
             {tab.id !== "all" && <input type="hidden" name="tab" value={tab.id} />}
-          </form>
+          </FilterForm>
           <div role="tablist" aria-label="Filter" className="flex flex-wrap gap-1.5">
             {TABS.map((t) => {
               const on = t.id === tab.id;
               const n = all.filter((x) => t.match(x.state)).length;
               return (
-                <Link key={t.id} role="tab" aria-selected={on} href={href(t.id)} className={`inline-flex h-10 items-center rounded-full border px-3.5 text-[14px] no-underline ${on ? "border-ag-text bg-ag-text text-ag-bg" : "border-ag-line2 bg-ag-surface text-ag-text"}`}>
+                <PendingLink key={t.id} role="tab" aria-selected={on} href={href(t.id)} className={`inline-flex h-10 items-center rounded-full border px-3.5 text-[14px] no-underline ${on ? "border-ag-text bg-ag-text text-ag-bg" : "border-ag-line2 bg-ag-surface text-ag-text"}`}>
                   {t.label} <span className="ml-1 opacity-75">{n}</span>
-                </Link>
+                </PendingLink>
               );
             })}
           </div>
         </div>
 
+        <PendingArea className="flex flex-col gap-6">
         {rows.length === 0 ? (
           <p className={`${card} px-5 py-6 text-center text-ag-muted`}>{q ? `No tasks match “${q}”.` : "No tasks here yet."}</p>
         ) : (
@@ -70,6 +72,7 @@ export default async function TasksPage({ searchParams }: PageProps<"/staff/ai/t
             </section>
           ))
         )}
+        </PendingArea>
         <p className="text-[14px] text-ag-muted">Decisions on suggested changes stay in the <Link href="/staff/ai/activity" className="text-ag-accent no-underline">Activity log</Link> for good.</p>
       </Page>
     </>

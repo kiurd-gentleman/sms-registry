@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PendingLink } from "@/components/pending-nav";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { pageNumbers, type PageInfo } from "@/lib/pagination";
@@ -6,7 +6,7 @@ import { pageNumbers, type PageInfo } from "@/lib/pagination";
 type Params = Record<string, string | string[] | undefined>;
 
 /**
- * "Showing 21–40 of 87" + Previous / page numbers / Next (D-068). Plain links: the other URL params
+ * "Showing 21–40 of 87" + Previous / page numbers / Next (D-068). Links load in-app with the table loader (D-149); the other URL params
  * (search, filters, ?year=) are kept, and `param` lets one page hold two lists (e.g. ?history=2).
  * Always shown, even for a single page (D-074); hidden only when the list is empty (the page shows its own empty state).
  */
@@ -39,29 +39,29 @@ export function Pagination({ info, path, params = {}, param = "page", hash, noun
       </p>
       <ul className="flex flex-wrap items-center gap-1">
         <li>
-          <Link href={href(info.page - 1)} aria-disabled={info.page === 1} tabIndex={info.page === 1 ? -1 : undefined} className={cn(btn, "bg-card hover:bg-muted", info.page === 1 && off)}>
+          <PendingLink href={href(info.page - 1)} aria-disabled={info.page === 1} tabIndex={info.page === 1 ? -1 : undefined} className={cn(btn, "bg-card hover:bg-muted", info.page === 1 && off)}>
             <ChevronLeft className="size-4" /><span className="hidden sm:inline">Previous</span>
-          </Link>
+          </PendingLink>
         </li>
         {pageNumbers(info.page, info.pageCount).map((n, i) =>
           n === "…" ? (
             <li key={`gap-${i}`} className="px-1 text-sm text-muted-foreground">…</li>
           ) : (
             <li key={n}>
-              <Link
+              <PendingLink
                 href={href(n)}
                 aria-current={n === info.page ? "page" : undefined}
                 className={cn(btn, "tabular-nums", n === info.page ? "pointer-events-none border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}
               >
                 {n}
-              </Link>
+              </PendingLink>
             </li>
           ),
         )}
         <li>
-          <Link href={href(info.page + 1)} aria-disabled={info.page === info.pageCount} tabIndex={info.page === info.pageCount ? -1 : undefined} className={cn(btn, "bg-card hover:bg-muted", info.page === info.pageCount && off)}>
+          <PendingLink href={href(info.page + 1)} aria-disabled={info.page === info.pageCount} tabIndex={info.page === info.pageCount ? -1 : undefined} className={cn(btn, "bg-card hover:bg-muted", info.page === info.pageCount && off)}>
             <span className="hidden sm:inline">Next</span><ChevronRight className="size-4" />
-          </Link>
+          </PendingLink>
         </li>
       </ul>
     </nav>

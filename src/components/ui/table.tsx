@@ -2,11 +2,15 @@
 
 import * as React from "react"
 import { cn } from "cn"
+import { LoadingOverlay, useDataPending } from "@/components/pending-nav"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  // Loader over the rows while a filter / page change on this page loads (D-149).
+  const pending = useDataPending()
   return (
     <div
       data-slot="table-container"
+      aria-busy={pending || undefined}
       className="relative w-full overflow-x-auto"
     >
       <table
@@ -14,6 +18,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
         className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />
+      <LoadingOverlay pending={pending} />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PendingNavProvider } from "@/components/pending-nav";
 import { Sparkles } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { AppNav, type NavItem } from "@/components/app-nav";
@@ -65,7 +66,7 @@ export function StaffShell({ nav, aiNav = [], user, aiWaiting = 0, children }: P
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 lg:py-8 print:p-0">
-        <div className="mx-auto max-w-7xl">{children}</div>
+        <div className="mx-auto max-w-7xl"><PendingNavProvider>{children}</PendingNavProvider></div>
       </main>
     </div>
   );
@@ -97,7 +98,7 @@ export function StudentShell({ nav, user, children }: Props) {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-8">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-8"><PendingNavProvider>{children}</PendingNavProvider></main>
     </div>
   );
 }

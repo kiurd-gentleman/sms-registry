@@ -1,7 +1,8 @@
 # Progress
-_Overwrite, don't append. Last update: 2026-12-07._
+_Overwrite, don't append. Last update: 2026-12-08._
 
 ## Status: core brief implemented and verified ✅
+- **Search/filter in-app + table loader (D-148, D-149)**, committed: 6 filter forms + pagination + AI task tabs go through one transition (`components/pending-nav.tsx`); tables/lists show a "Loading…" overlay meanwhile. Typecheck/lint clean; headless Chrome at 2 s latency: search, filter, page 2 on Students show the loader, gone after, no reload (screenshot-checked). Other pages not clicked (same components); student portal not opened.
 - **Claude Code token → .env, no restart (D-143)**, uncommitted (with D-137–D-142). Save/Remove in Settings writes `.env`; app + Studio read it per use. Verified live in Docker: no token → both "not signed in", save → both OK, remove → test fails with clear message, restore → OK, all without restart. 86/86 tests pass. Token currently in .env (ends HwAA).
 - **Docker: one command runs everything (D-138, D-139)**, uncommitted. **Verified on Docker Desktop**: `docker compose up -d` → app healthy :3000, Dev Studio :4100 (200), db healthy. Claude Code in Docker via `CLAUDE_CODE_OAUTH_TOKEN` in `.env` (now passed to app too): app Settings test `{ok:true}`, Studio connection test "Claude replied OK". Files: Dockerfile, .dockerignore, docker/*, docker-compose.yml, docker-compose.prod.yml (prod not yet run), `COOKIE_SECURE`, README, .env.example.
 - **Docs moved into the repo (D-136)**: `student-management-system/docs/` is the only copy, committed (2295cc9) + linked from README; `.idea/` untracked; Dev Studio `docsDir` → `docs`. Pending: user deletes the old workspace-root `docs/` (delete was permission-blocked for Claude). Fees/Results/Student record redesigns (D-123–D-126) committed + pushed (86126ea).
