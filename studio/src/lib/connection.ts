@@ -68,8 +68,24 @@ function current() {
   return { mode, apiKey: saved ?? env, keySource: saved ? ("app" as const) : env ? ("env" as const) : null, keyLast4: saved ? s.apiKeyLast4 ?? null : env ? env.slice(-4) : null };
 }
 
+/**
+ * Claude Code token (D-143): CLAUDE_CODE_OAUTH_TOKEN from the repo's .env, read on every use, so a token saved in the
+ * Registry's AI Settings (which writes .env) reaches Studio without a restart. Empty value = none; no line = the
+ * environment Studio was started with.
+ */
+export function claudeCodeToken(): string | null {
+  let fromFile: string | undefined;
+  try {
+    const m = fs.readFileSync(path.join(REPO_DIR, ".env"), "utf8").match(/^[ \t]*(?:export[ \t]+)?CLAUDE_CODE_OAUTH_TOKEN[ \t]*=[ \t]*([^\r\n]*)$/m);
+    if (m) fromFile = m[1].trim().replace(/^"([^"]*)".*$|^'([^']*)'.*$/, "$1$2");
+  } catch {
+    // no .env: use the environment
+  }
+  return (fromFile ?? process.env.CLAUDE_CODE_OAUTH_TOKEN) || null;
+}
+
 export function claudeCodeSignedIn(): boolean | null {
-  if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return true;
+  if (claudeCodeToken()) return true;
   const dir = process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), ".claude");
   if (fs.existsSync(path.join(dir, ".credentials.json"))) return true;
   return process.platform === "darwin" ? null : false;
@@ -101,6 +117,11 @@ export function agentEnv(worktree?: string): Record<string, string | undefined> 
   if (c.mode === "api") {
     if (!c.apiKey) throw new Error("API key chosen in Settings, but no key is saved.");
     env.ANTHROPIC_API_KEY = c.apiKey;
+  } else {
+    // D-143: the token from .env right now, not the one Studio was started with.
+    const token = claudeCodeToken();
+    if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
+    else delete env.CLAUDE_CODE_OAUTH_TOKEN;
   }
   return env;
 }
@@ -114,6 +135,8 @@ export function updateConnection(u: Update): ConnectionView {
   } else if (u.action === "saveKey") {
     const k = String(u.apiKey ?? "").trim();
     if (k.length < 20 || /\s/.test(k) || k.length > 300) throw new Error("That doesn't look like a full API key.");
+    // D-140: a Claude Code token (`claude setup-token`) is not an API key; saved here it only fails later.
+    if (k.startsWith("sk-ant-oat")) throw new Error("This is a Claude Code sign-in token (from `claude setup-token`), not an API key. Save it in the Registry's AI assistant → Settings → Claude Code (it goes to .env), and choose Claude Code here.");
     write({ ...s, mode: s.mode ?? current().mode, apiKeyEnc: encrypt(k), apiKeyLast4: k.slice(-4) });
   } else {
     write({ mode: s.mode ?? current().mode });

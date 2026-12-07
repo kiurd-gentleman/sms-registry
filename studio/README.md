@@ -7,6 +7,8 @@ npm --prefix studio install     # once
 npm run studio                  # from the repo root → http://127.0.0.1:4100
 ```
 
+Or with Docker, together with the app and the database: `docker compose up -d` from the repo root (D-138, see the main README). In Docker, set `GIT_USER_NAME`/`GIT_USER_EMAIL` and `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the repo's `.env`.
+
 - **Claude access:** choose in Settings → Connection: **Claude Code** (your sign-in on this machine, no key) or **API key** (saved there encrypted, or `ANTHROPIC_API_KEY` in `studio/.env.local`). Stored in `studio/.data/connection.json`, never committed (D-096).
 - **Test database (optional):** `STUDIO_TEST_DATABASE_URL` in `studio/.env.local`, a throwaway database. Without it, DB tests are skipped and migrations can't run.
 - **Guardrails:** `../.devstudio.json` (which files agents may edit and which commands they may run, plus limits). Agents can't edit it.

@@ -1,3 +1,25 @@
+# Everything in one command (D-138):   docker compose up -d
+#   SMS Registry (dev mode)              → http://localhost:3000
+#   Dev Studio (development panel)       → http://127.0.0.1:4100
+#   PostgreSQL 17                        → localhost:5432 (user/password/db: sms)
+# First start installs packages, creates .env, sets up the databases, applies migrations and loads demo data.
+# The project folder is mounted, not copied, so Dev Studio works on your real repo. On a Windows drive, code edits need
+# `docker compose restart app` (no file events reach Docker; Turbopack can't poll). Live reload: clone inside WSL (D-141).
+# Settings can be overridden in a .env file next to this file (Compose reads it automatically).
+# Production-style image instead: docker compose -f docker-compose.prod.yml up -d --build
+
+x-dev: &dev
+  build:
+    context: ./docker
+    dockerfile: dev.Dockerfile
+  working_dir: /workspace
+  volumes:
+    - .:/workspace
+    - node_modules:/workspace/node_modules # Linux packages, kept apart from your host's node_modules
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   db:
     image: postgres:17-alpine
@@ -6,7 +28,7 @@ services:
       POSTGRES_PASSWORD: sms
       POSTGRES_DB: sms
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - sms-pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -14,5 +36,62 @@ services:
       interval: 5s
       retries: 10
 
+  app:
+    <<: *dev
+    command: ["node", "docker/dev-app.mjs"]
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - .:/workspace
+      - node_modules:/workspace/node_modules
+      - app-next:/workspace/.next # the container's build cache, separate from one on your machine
+    environment:
+      DATABASE_URL: postgresql://sms:sms@db:5432/sms?schema=public
+      SHADOW_DATABASE_URL: postgresql://sms:sms@db:5432/sms_shadow?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string-of-32-plus-chars}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      APP_CURRENCY: ${APP_CURRENCY:-GBP}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/London}
+      APP_LOCALE: ${APP_LOCALE:-en-GB}
+      UPLOAD_DIR: ./uploads
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Claude Code sign-in for the AI assistant inside Docker (D-139): from `claude setup-token` on your machine.
+      # A separate token on the same subscription, so Claude Code on your machine stays signed in.
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      AI_ENABLED: ${AI_ENABLED:-true}
+    healthcheck: # "ready" once the app answers; Dev Studio waits for this (it shares node_modules)
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/session').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 600s # first start installs packages and compiles
+
+  studio:
+    <<: *dev
+    command: ["node", "docker/dev-studio.mjs"]
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:-4100}:4100" # local-only by design: never reachable from other machines
+    volumes:
+      - .:/workspace
+      - node_modules:/workspace/node_modules
+      - studio-node_modules:/workspace/studio/node_modules
+      - studio-next:/workspace/studio/.next
+      - studio-builds:/sms-wt # build folders (.devstudio.json worktreesDir "../sms-wt")
+    environment:
+      STUDIO_TEST_DATABASE_URL: postgresql://sms:sms@db:5432/sms_studio_test?schema=public
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-} # from `claude setup-token` on your machine
+      GIT_USER_NAME: ${GIT_USER_NAME:-}
+      GIT_USER_EMAIL: ${GIT_USER_EMAIL:-}
+
 volumes:
   sms-pgdata:
+  node_modules:
+  app-next:
+  studio-node_modules:
+  studio-next:
+  studio-builds:

@@ -69,7 +69,7 @@ export function ConnectionSettings({ initial }: { initial: ConnectionView }) {
           <label htmlFor="studio-key" className="text-sm font-semibold">API key</label>
           <p className="text-muted">Paste a key from console.anthropic.com. It&apos;s stored encrypted in studio/.data and never shown again. A key saved here is used instead of the one in studio/.env.local.</p>
           <div className="flex flex-wrap gap-2">
-            <input id="studio-key" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" className={`${input} min-w-0 flex-[1_1_260px]`} />
+            <input id="studio-key" name="anthropic-api-key" type="text" autoComplete="off" spellCheck={false} autoCapitalize="off" data-1p-ignore data-lpignore="true" data-form-type="other" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" className={`${input} min-w-0 flex-[1_1_260px] [-webkit-text-security:disc]`} />
             <button type="submit" disabled={busy !== null || !key.trim()} className={btn.primary}>{busy === "saveKey" ? "Saving…" : view.keySource === "app" ? "Replace key" : "Save key"}</button>
             {view.keySource === "app" && <button type="button" disabled={busy !== null} onClick={() => run("removeKey", { action: "removeKey" })} className={btn.danger}>{busy === "removeKey" ? "Removing…" : "Remove saved key"}</button>}
           </div>

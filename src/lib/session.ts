@@ -40,7 +40,8 @@ export async function startSession(role: TokenPayload["role"], userId: string) {
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true, // not readable by page scripts
     sameSite: "lax", // not sent on cross-site POSTs (CSRF)
-    secure: process.env.NODE_ENV === "production",
+    // HTTPS-only in production. COOKIE_SECURE="false" allows a production build served over plain http:// (Docker, D-137).
+    secure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : process.env.NODE_ENV === "production",
     path: "/",
     maxAge: MAX_AGE_SECONDS,
   });

@@ -9,32 +9,92 @@ Staff and students sign in on **one page** (`/login`: just email and password, n
 
 ---
 
-## Run it locally
+## Run it
 
-Requirements: **Node 20.19+** (tested on 24) and a PostgreSQL database. Pick one of the two options.
-
-### Option A: Docker (recommended)
+Two options. Both end at **http://localhost:3000** with the demo data loaded (sign-in details under *Sign-in and security*).
 
 ```bash
-cp .env.example .env          # defaults already match docker-compose.yml
-docker compose up -d          # PostgreSQL 17 on localhost:5432
-npm install                   # also generates the Prisma client
-npm run setup                 # applies migrations + loads seed data
-npm run dev                   # http://localhost:3000
+git clone https://github.com/kiurd-gentleman/sms-registry.git
+cd sms-registry
 ```
 
-### Option B: PostgreSQL installed locally (no Docker)
+### Option A: Docker, one command (app + Dev Studio + database)
 
-Any PostgreSQL 14+ on port 5432 (e.g. the Windows installer, which runs as a service). Create the app user and databases once as the `postgres` superuser:
+Needs only **Docker Desktop** (or Docker Engine + Compose v2).
 
 ```bash
-psql -U postgres -c "CREATE ROLE sms LOGIN PASSWORD 'sms' CREATEDB;" \
-     -c "CREATE DATABASE sms OWNER sms;" -c "CREATE DATABASE sms_shadow OWNER sms;"
-cp .env.example .env          # defaults already point at sms@localhost:5432
-npm install && npm run setup && npm run dev
+docker compose up -d              # first start takes a few minutes (installs packages, compiles)
+docker compose logs -f app        # optional: watch the setup (Ctrl+C stops watching, not the app)
 ```
+
+| Opens at | What |
+|---|---|
+| http://localhost:3000 | **SMS Registry** (dev mode) |
+| http://127.0.0.1:4100 | **Dev Studio**, the development panel (only reachable from your own machine) |
+| `localhost:5432` | PostgreSQL 17 (user / password / database: `sms`) |
+
+Everything a new developer would do by hand runs automatically on start, and each step is skipped once done:
+
+1. creates `.env` from `.env.example` with a random `SESSION_SECRET` (if there is no `.env` yet);
+2. installs packages (again only when `package-lock.json` changes) and generates the Prisma client;
+3. creates the extra databases: `sms_shadow` (for new migrations) and `sms_studio_test` (Dev Studio's test DB);
+4. applies all migrations;
+5. loads the demo data, **on the very first start only** (a restart never wipes your changes);
+6. starts the app, then Dev Studio once the app is ready.
+
+| Task | Command |
+|---|---|
+| Stop (data kept) | `docker compose down` |
+| Stop and delete everything (database, packages) | `docker compose down -v` |
+| Reset to fresh demo data | `docker compose exec app npm run db:seed` |
+| Run the tests / type check / lint | `docker compose exec app npm test` (or `npm run typecheck`, `npm run lint`) |
+| After changing `.env` | `docker compose up -d` (recreates the containers that use it) |
+
+**Dev Studio needs two settings** to build changes. Put them in `.env` (created on the first start), then run `docker compose up -d` again:
+
+- `GIT_USER_NAME` and `GIT_USER_EMAIL`: it commits each build on its own branch.
+- Claude access (AI assistant **and** Dev Studio): `ANTHROPIC_API_KEY`, **or** `CLAUDE_CODE_OAUTH_TOKEN` to use your Claude subscription. Easiest: paste it in **AI assistant → Settings → Claude Code → Save token**. That writes it to `.env`, and the app and Dev Studio use it straight away, no restart (D-143). Get one by running `claude setup-token` in a normal terminal on your machine. It is a separate token on the same plan, so Claude Code on your machine stays signed in (D-139).
+
+The project folder is shared with the containers, not copied: Dev Studio works on your real git repository (branches, merges into `main`; it never pushes). Packages live in a Docker volume, so the Linux and host `node_modules` never mix. **Code changes:** a project folder on a Windows drive (`C:`, `D:`) doesn't pass file-change events into Docker, and Next.js 16's Turbopack has no polling fallback, so after editing code run `docker compose restart app` (or `studio`). For live reload, and a much faster start, clone the repo inside WSL (e.g. your Ubuntu home folder) and run `docker compose up -d` there (D-141).
+
+**Production-style instead** (app built into an image and served with `next start`, no Dev Studio): `docker compose -f docker-compose.prod.yml up -d --build`.
+
+### Option B: Manual run (Node on your machine)
+
+Needs **Node 20.19+** (tested on 24) and PostgreSQL 14+.
+
+**1. Start a database**: pick one:
+
+```bash
+docker compose up -d db           # (a) PostgreSQL 17 in Docker, only the database
+```
+
+```bash
+# (b) PostgreSQL installed locally (e.g. the Windows installer). Once, as the postgres superuser:
+psql -U postgres -c "CREATE ROLE sms LOGIN PASSWORD 'sms' CREATEDB;" -c "CREATE DATABASE sms OWNER sms;" -c "CREATE DATABASE sms_shadow OWNER sms;"
+```
+
+**2. Configure, install, set up, run:**
+
+```bash
+cp .env.example .env              # PowerShell: Copy-Item .env.example .env  (defaults point at sms@localhost:5432)
+npm install                       # also generates the Prisma client
+npm run setup                     # applies migrations + loads demo data
+npm run dev                       # http://localhost:3000
+```
+
+For a production build instead of dev mode: `npm run build && npm start`.
 
 (Prisma's PGlite server `npx prisma dev` also works: use the URL it prints, plus `SHADOW_DATABASE_URL` on its second port and `DB_POOL_MAX=1`. It doesn't survive a reboot.)
+
+### Common problems
+
+| Problem | Fix |
+|---|---|
+| Port 5432 already in use | Another PostgreSQL is running. Stop it, or set `DB_PORT=5433` in `.env` (and use port 5433 in `DATABASE_URL` for Option B) |
+| Port 3000 already in use | Option A: set `APP_PORT=3001` in `.env`. Option B: `npm run dev -- -p 3001` |
+| `npm run setup` can't connect | The database isn't up yet. Wait a few seconds after `docker compose up -d db`, then retry |
+| Don't run A and B at the same time | Both use port 3000 and the same database |
 
 ### Useful scripts
 
@@ -58,6 +118,11 @@ npm install && npm run setup && npm run dev
 | `APP_TIMEZONE` | no (Europe/London) | Defines "today" for overdue checks, and how deadlines are displayed |
 | `APP_LOCALE` | no (en-GB) | Number and date formatting |
 | `UPLOAD_DIR` | no (./uploads) | Where submitted files are stored |
+| `COOKIE_SECURE` | no (true in production builds) | `"false"` lets a production build sign in over plain `http://` (the Docker setup sets this). Keep `true` behind HTTPS |
+| `SEED_DEMO_DATA` | no (true) | Docker only: load demo data on the first start. `"false"` starts with an empty database |
+| `APP_PORT` / `DB_PORT` / `STUDIO_PORT` | no (3000 / 5432 / 4100) | Docker only: ports published on your machine |
+| `GIT_USER_NAME` / `GIT_USER_EMAIL` | Docker + Dev Studio | Identity for Dev Studio's build commits inside the container |
+| `CLAUDE_CODE_OAUTH_TOKEN` | no | Dev Studio in Docker with your Claude subscription (`claude setup-token`) instead of an API key |
 | `ANTHROPIC_API_KEY` | no | Fallback key for the AI assistant. Staff can instead save a key (stored encrypted) or switch to **Claude Code** (the server computer's Claude Code sign-in) in AI assistant → Settings |
 | `AI_ENABLED` | no (true) | `"false"` switches asking the AI assistant off |
 

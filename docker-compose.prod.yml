@@ -1,0 +1,47 @@
+# Production-style run (D-137): the app is built into an image (Dockerfile) and served with `next start`.
+#   docker compose -f docker-compose.prod.yml up -d --build   → http://localhost:3000
+# For development (app with hot reload + Dev Studio) use the default docker-compose.yml instead (D-138).
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sms
+      POSTGRES_PASSWORD: sms
+      POSTGRES_DB: sms
+    ports:
+      - "${DB_PORT:-5432}:5432" # change DB_PORT if another PostgreSQL already uses 5432
+    volumes:
+      - sms-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sms -d sms"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      # Inside Docker the database host is the service name "db", not localhost.
+      DATABASE_URL: postgresql://sms:sms@db:5432/sms?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:-change-me-to-a-long-random-string-of-32-plus-chars}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      # Served over plain http://, so the session cookie can't be Secure-only (D-137). Set "true" behind HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      APP_CURRENCY: ${APP_CURRENCY:-GBP}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/London}
+      APP_LOCALE: ${APP_LOCALE:-en-GB}
+      UPLOAD_DIR: ./uploads
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_ENABLED: ${AI_ENABLED:-true}
+    volumes:
+      - sms-uploads:/app/uploads # submitted files survive container rebuilds
+
+volumes:
+  sms-pgdata:
+  sms-uploads:

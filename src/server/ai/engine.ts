@@ -28,8 +28,9 @@ export type AgentRun = {
 export type AgentResult = { text: string; finished: boolean; usage: { input: number; output: number } };
 export type Engine = { mode: AiMode; run: (r: AgentRun) => Promise<AgentResult>; friendlyError: (e: unknown) => string };
 
-export function engineFor(mode: AiMode, apiKey: string | null): Engine {
-  return mode === "claude_code" ? claudeCodeEngine() : apiEngine(apiKey);
+/** `ccToken`: Claude Code token saved in Settings or from .env (D-142); null = the computer's own sign-in. */
+export function engineFor(mode: AiMode, apiKey: string | null, ccToken: string | null = null): Engine {
+  return mode === "claude_code" ? claudeCodeEngine(ccToken) : apiEngine(apiKey);
 }
 
 // ── API key: Anthropic SDK Tool Runner (unchanged behaviour from D-087).
@@ -68,14 +69,18 @@ function apiEngine(apiKey: string | null): Engine {
 const SERVER = "registry";
 
 /** Env for the Claude Code process: inherit PATH/HOME etc., but drop API credentials so its own sign-in is used. */
-function claudeCodeEnv() {
+function claudeCodeEnv(ccToken: string | null) {
   const env: Record<string, string | undefined> = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: "sms-registry/1.0" };
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_AUTH_TOKEN;
+  // D-143: exactly the token .env has now. Without the delete, a token Docker passed in at start-up would keep
+  // working after it was removed in Settings.
+  if (ccToken) env.CLAUDE_CODE_OAUTH_TOKEN = ccToken;
+  else delete env.CLAUDE_CODE_OAUTH_TOKEN;
   return env;
 }
 
-function claudeCodeEngine(): Engine {
+function claudeCodeEngine(ccToken: string | null): Engine {
   return {
     mode: "claude_code",
     async run(r) {
@@ -104,7 +109,7 @@ function claudeCodeEngine(): Engine {
           settingSources: [],
           persistSession: false,
           cwd: tmpdir(),
-          env: claudeCodeEnv(),
+          env: claudeCodeEnv(ccToken),
         },
       });
       let text = "";
@@ -116,7 +121,10 @@ function claudeCodeEngine(): Engine {
             (a, u) => ({ input: a.input + u.inputTokens + u.cacheReadInputTokens + u.cacheCreationInputTokens, output: a.output + u.outputTokens }),
             { input: 0, output: 0 },
           );
-          if (m.subtype === "success") return { text: m.result?.trim() || text, finished: !m.is_error && !!(m.result?.trim() || text), usage };
+          // D-143: Claude Code reports e.g. "Not logged in" as a result flagged is_error. That's a failure, not an
+          // answer: throw, so the test shows it as an error and staff never get it as a reply to their question.
+          if (m.subtype === "success" && m.is_error) throw new Error(m.result?.trim() || "Claude Code stopped with an error.");
+          if (m.subtype === "success") return { text: m.result?.trim() || text, finished: !!(m.result?.trim() || text), usage };
           if (m.subtype === "error_max_turns") return { text, finished: false, usage };
           throw new Error(m.errors?.join("; ") || "Claude Code stopped with an error.");
         }
@@ -126,7 +134,7 @@ function claudeCodeEngine(): Engine {
     friendlyError: (e) => {
       const msg = e instanceof Error ? e.message : String(e);
       return /log ?in|sign ?in|auth|credential|401|403/i.test(msg)
-        ? "Claude Code isn't signed in on the server computer. Run `claude` there and sign in, or switch to an API key in Settings."
+        ? "Claude Code isn't signed in. Paste a token from `claude setup-token` under Claude Code in Settings, or switch to an API key."
         : "Claude Code couldn't finish this. Please try again.";
     },
   };

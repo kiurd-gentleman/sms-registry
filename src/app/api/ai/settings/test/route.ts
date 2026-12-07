@@ -14,5 +14,5 @@ export const POST = handle(async (req: Request) => {
   const c = await getConnection();
   const m = mode ?? c.mode;
   if (m === "api" && !c.apiKey) return ok({ ok: false, error: "No API key saved yet." });
-  return ok(await testEngine(engineFor(m, c.apiKey)));
+  return ok(await testEngine(engineFor(m, c.apiKey, c.ccToken)));
 });

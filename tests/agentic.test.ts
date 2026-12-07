@@ -5,9 +5,13 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { approveProposal, rejectProposal, storeProposal } from "@/server/ai/proposals";
 import { SPECIALISTS, toModelJson } from "@/server/ai/agents";
-import { aiStatus, connectionView, getConnection, updateConnection } from "@/server/ai/connection";
+import { aiStatus, CLAUDE_TOKEN_NOT_API_KEY, connectionView, getConnection, NOT_A_CLAUDE_TOKEN, updateConnection, updateSchema } from "@/server/ai/connection";
 import { promptFor, questionSchema } from "@/server/ai/orchestrator";
 import { todayISO } from "@/lib/config";
+import { readEnvValue, writeEnvValue } from "@/lib/env-file";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { studentBalance } from "@/server/fees";
 
 // Agentic UI safety rules (D-082, D-087), checked without an API key. Every case is one the registry
@@ -167,6 +171,80 @@ describe("AI connection settings (D-093)", () => {
     assert.equal((await connectionView()).mode, "api");
     const a = await prisma.auditLog.findFirst({ where: { action: "ai.connection_mode_changed", actorId: staffId }, orderBy: { occurredAt: "desc" } });
     assert.deepEqual(a?.after, { from: "claude_code", to: "api" });
+  });
+
+  test("a Claude Code token is refused as an API key, with a message that says where it goes (D-140)", () => {
+    const r = updateSchema.safeParse({ action: "saveKey", apiKey: "sk-ant-oat01-0000000000000000000000000000-ABCD" });
+    assert.equal(r.success, false);
+    assert.equal(r.error?.issues[0]?.message, CLAUDE_TOKEN_NOT_API_KEY);
+    assert.ok(CLAUDE_TOKEN_NOT_API_KEY.includes("Claude Code"));
+    assert.equal(updateSchema.safeParse({ action: "saveKey", apiKey: "sk-ant-api03-0000000000000000000000000000-ABCD" }).success, true);
+  });
+
+  test("the Claude Code token field only takes a setup-token (D-142)", () => {
+    const bad = updateSchema.safeParse({ action: "saveToken", token: "sk-ant-api03-0000000000000000000000000000-ABCD" });
+    assert.equal(bad.success, false);
+    assert.equal(bad.error?.issues[0]?.message, NOT_A_CLAUDE_TOKEN);
+    assert.equal(updateSchema.safeParse({ action: "saveToken", token: "sk-ant-oat01-short" }).success, false);
+    assert.equal(updateSchema.safeParse({ action: "saveToken", token: " sk-ant-oat01-0000000000000000000000000000-EFGH " }).success, true);
+  });
+
+  test("saving the Claude Code token writes it to .env, takes effect at once, and survives removing the API key (D-143)", async () => {
+    // A scratch .env, so the real one is never touched. The process env must not mask what the file says.
+    const dir = mkdtempSync(join(tmpdir(), "sms-env-"));
+    const file = join(dir, ".env");
+    writeFileSync(file, 'DATABASE_URL="x"\r\n# CLAUDE_CODE_OAUTH_TOKEN=""\r\nAI_ENABLED="true"\r\n');
+    const prev = { file: process.env.APP_ENV_FILE, token: process.env.CLAUDE_CODE_OAUTH_TOKEN };
+    process.env.APP_ENV_FILE = file;
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = "sk-ant-oat01-stale-token-from-process-start-ZZZZ";
+    try {
+      const token = "sk-ant-oat01-test_000000000000000000000000000-QRST";
+      await updateConnection({ action: "saveKey", apiKey: "sk-ant-api03-test-00000000000000000000000-KEY1" }, staffId);
+      const view = await updateConnection({ action: "saveToken", token }, staffId);
+      const text = readFileSync(file, "utf8");
+      assert.ok(text.includes(`CLAUDE_CODE_OAUTH_TOKEN="${token}"\r\n`), "replaces the commented example line, keeps CRLF");
+      assert.equal(text.match(/CLAUDE_CODE_OAUTH_TOKEN/g)?.length, 1);
+      assert.ok(text.startsWith('DATABASE_URL="x"') && text.includes('AI_ENABLED="true"'), "other settings untouched");
+      assert.equal(view.tokenLast4, "QRST");
+      assert.equal(view.claudeCode, true);
+      assert.ok(!JSON.stringify(view).includes(token));
+      assert.equal((await getConnection()).ccToken, token, "no restart: read from the file, not the stale process env");
+      const stored = JSON.stringify((await prisma.appSetting.findUniqueOrThrow({ where: { key: "ai" } })).value);
+      assert.ok(!stored.includes(token) && !stored.includes("ccTokenEnc"), "not kept in the database");
+      // Removing one secret must not wipe the other.
+      const afterKey = await updateConnection({ action: "removeKey" }, staffId);
+      assert.equal(afterKey.tokenLast4, "QRST");
+      assert.notEqual(afterKey.keySource, "app");
+      // Remove = empty value, which beats the stale process env.
+      const afterToken = await updateConnection({ action: "removeToken" }, staffId);
+      assert.equal(afterToken.tokenLast4, null);
+      assert.equal((await getConnection()).ccToken, null);
+      assert.ok(readFileSync(file, "utf8").includes('CLAUDE_CODE_OAUTH_TOKEN=""'));
+      const audits = await prisma.auditLog.findMany({ where: { entityType: "app_setting", action: { in: ["ai.claude_token_saved", "ai.claude_token_removed"] }, actorId: staffId } });
+      assert.ok(audits.length >= 2 && audits.every((a) => !JSON.stringify(a.after).includes(token)));
+    } finally {
+      for (const [k, v] of [["APP_ENV_FILE", prev.file], ["CLAUDE_CODE_OAUTH_TOKEN", prev.token]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test(".env writer refuses values that could inject other settings (D-143)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sms-env-"));
+    const file = join(dir, ".env");
+    try {
+      for (const bad of ['a"\nEVIL="1', "a b", "a$HOME", "a\n"]) assert.throws(() => writeEnvValue("X", bad, file));
+      assert.equal(updateSchema.safeParse({ action: "saveToken", token: 'sk-ant-oat01-0000000000000000000000"\nEVIL=1' }).success, false);
+      writeEnvValue("X", "one", file);
+      writeEnvValue("X", "two", file);
+      assert.equal(readFileSync(file, "utf8"), 'X="two"\n');
+      assert.equal(readEnvValue("X", file), "two");
+      assert.equal(readEnvValue("MISSING", file), undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("removing the saved key keeps the chosen mode", async () => {

@@ -81,7 +81,7 @@ export async function executeRun(runId: string) {
 
   // The connection active right now (D-093): API key or this computer's Claude Code sign-in.
   const conn = await getConnection();
-  const engine = engineFor(conn.mode, conn.apiKey);
+  const engine = engineFor(conn.mode, conn.apiKey, conn.ccToken);
   let handoffs = 0;
 
   const runSpecialist = async (id: SpecialistId, task: string) => {

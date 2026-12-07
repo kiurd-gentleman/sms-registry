@@ -42,7 +42,7 @@ No `middleware.ts`: guarding is done in layouts (pages) and in every API route (
 - Payload: `{ sub: userId, role: "staff"|"student", exp: ms }`.
 - Cookie value: `base64url(JSON) + "." + HMAC-SHA256(data, SESSION_SECRET)` (base64url).
 - `readToken` rejects: missing, no dot, bad signature (`timingSafeEqual`, length-checked), bad JSON, wrong field types, unknown role, expired. Returns `null`, never throws.
-- Cookie `sms_session`: httpOnly, SameSite=Lax, Secure in production, path `/`, maxAge 8 h. No sessions table; logout = delete cookie.
+- Cookie `sms_session`: httpOnly, SameSite=Lax, Secure in production (override with `COOKIE_SECURE="true"|"false"`; Docker sets `false` since it serves plain http, D-137), path `/`, maxAge 8 h. No sessions table; logout = delete cookie.
 - `SESSION_SECRET` must be ≥32 chars; a value starting `change-me` (the `.env.example` one) is refused unless `DEMO_MODE=true` (D-048) → 500 `CONFIG`.
 - `getSession()` re-reads the user from DB **every request**: staff must exist and be `isActive`; student must exist. Deactivated/deleted → `null` immediately.
 
@@ -113,3 +113,4 @@ One cookie = one role at a time. Signing in as the other role replaces the sessi
 | 2026-12-05 | Doc created from code (no code change). D-050: keep two tables. |
 | 2026-12-05 | D-051: one `/login` page with Staff/Student switch; old pages redirect; guards → `/login?as=<role>`; student enrol card says "/login (choose Student)"; README updated. Backend unchanged. |
 | 2026-12-05 | D-052: switch removed. Login sends `{email,password}`; server checks both tables (2 scrypt), role = matching account; lockout key = email. Student enrol/edit refuses a staff email (409). `?as=` dropped, all links/guards → `/login`. Verified live on :3000. |
+| 2026-12-07 | D-137: `COOKIE_SECURE` env overrides the Secure flag (default unchanged). Verified: production build + `COOKIE_SECURE=false` → Set-Cookie without Secure, signed-in `/staff` 200. |

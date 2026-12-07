@@ -1,0 +1,26 @@
+# Keep the build context small and free of secrets (D-137).
+.git
+node_modules
+.next
+src/generated
+uploads
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# secrets: the container gets its settings from docker-compose.yml
+.env
+.env.*
+!.env.example
+
+# not part of the app image
+studio
+tests
+docs
+.idea
+.claude
+.agents
+.windsurf
+.studio
+.devstudio.json
+skills-lock.json
+*.log
