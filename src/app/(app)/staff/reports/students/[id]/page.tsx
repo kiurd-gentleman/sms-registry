@@ -73,7 +73,7 @@ export default async function StudentReportPage(props: PageProps<"/staff/reports
       {/* Key figures */}
       <section aria-label="Key figures" className="grid grid-cols-2 gap-4 lg:grid-cols-4 print:grid-cols-4">
         <Tile label={credit ? "In credit" : "Still to pay"} value={formatMoney(t.balance.abs())} sub={`${formatMoney(t.paid)} paid of ${formatMoney(t.due)}`} tone={credit ? "text-ok" : undefined} />
-        <Tile label="Overdue" value={formatMoney(t.overdue)} sub={t.overdue.gt(0) ? `oldest ${t.worstDays} ${t.worstDays === 1 ? "day" : "days"} late` : "nothing late"} tone={t.overdue.gt(0) ? "text-destructive" : undefined} />
+        <Tile label="Overdue" value={formatMoney(t.overdue)} sub={t.overdue.gt(0) ? `oldest ${t.worstDays} ${t.worstDays === 1 ? "day" : "days"} late` : t.onHold.gt(0) ? `${formatMoney(t.onHold)} on hold (deferred)` : "nothing late"} tone={t.overdue.gt(0) ? "text-destructive" : undefined} />
         <Tile label="Average mark" value={stats.average == null ? "–" : stats.average.toFixed(1)} sub={`${stats.published} published of ${stats.marked} marked`} />
         <Tile label="Handed in" value={`${stats.handedIn} of ${stats.assessments}`} sub={[stats.late && `${stats.late} late`, stats.missing && `${stats.missing} missing`].filter(Boolean).join(" · ") || "none late or missing"} tone={stats.missing ? "text-destructive" : undefined} />
       </section>
@@ -100,7 +100,7 @@ export default async function StudentReportPage(props: PageProps<"/staff/reports
           {/* 2. Fees */}
           <Section id="fees" n={2} title="Fees & payments" note="Payments clear the oldest installment first. Cancelled installments are not owed.">
             {plans.length === 0 ? <Empty>No fees charged.</Empty> : plans.map((plan) => {
-              const firstUnpaid = plan.installments.find((i) => !i.cancelledAt && i.unpaid.gt(0));
+              const firstUnpaid = plan.installments.find((i) => !i.cancelledAt && i.unpaid.gt(0) && !i.isOnHold);
               return (
                 <div key={plan.id} className="mb-5 break-inside-avoid last:mb-0">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -124,6 +124,7 @@ export default async function StudentReportPage(props: PageProps<"/staff/reports
                               {i.cancelledAt ? <Chip cls="bg-muted text-muted-foreground">Cancelled</Chip>
                                 : i.unpaid.isZero() ? <Chip cls="bg-[#e7f5ee] text-ok">Paid</Chip>
                                 : i.isOverdue ? <OverdueBadge days={i.daysOverdue ?? 0} />
+                                : i.isOnHold ? <Chip cls="bg-amber-50 text-amber-800">On hold (deferred)</Chip>
                                 : <Chip cls={i === firstUnpaid ? "bg-saffron-tint text-[#8a5300]" : "bg-muted text-muted-foreground"}>{i === firstUnpaid ? "Next" : "Not due yet"}</Chip>}
                               {i.cancelReason && <span className="mt-1 block text-xs text-muted-foreground">{i.cancelReason}</span>}
                             </td>

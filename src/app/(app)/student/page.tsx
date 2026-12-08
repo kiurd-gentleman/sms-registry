@@ -38,7 +38,7 @@ export default async function StudentHome(props: PageProps<"/student">) {
   const [account, { student, assessments }, marks] = await Promise.all([getStudentAccount(me.id), listAssessmentsForStudent(me.id), studentMarksheet(me.id)]);
   const assessmentsPage = paginate(assessments, pageParam(sp.page)); // D-073
   const t = account.totals;
-  const next = account.schedule.flatMap((a) => a.installments).find((i) => !i.cancelledAt && i.unpaid.gt(0));
+  const next = account.schedule.flatMap((a) => a.installments).find((i) => !i.cancelledAt && i.unpaid.gt(0) && !i.isOnHold);
   // The nearest deadline the student can still act on drives the saffron banner (D-055).
   const urgent = student.status === "ENROLLED"
     ? assessments
@@ -51,7 +51,7 @@ export default async function StudentHome(props: PageProps<"/student">) {
   const handedIn = assessments.filter((a) => a.submission).length;
   const plan = account.schedule.find((a) => a.academicYearId === student.academicYearId) ?? account.schedule.at(-1);
   const planRows = (plan?.installments ?? []).filter((i) => !i.cancelledAt);
-  const firstUnpaid = planRows.find((i) => i.unpaid.gt(0));
+  const firstUnpaid = planRows.find((i) => i.unpaid.gt(0) && !i.isOnHold);
   const msLeft = urgent ? Math.max(0, urgent.deadline.getTime() - nowMs()) : 0;
   const daysLeft = Math.floor(msLeft / 864e5);
   const hoursLeft = Math.floor((msLeft % 864e5) / 36e5);
@@ -116,6 +116,8 @@ export default async function StudentHome(props: PageProps<"/student">) {
             </div>
             {t.overdue.gt(0) ? (
               <p className="mt-4 text-sm text-destructive">{formatMoney(t.overdue)} is overdue. Please pay or contact the Registry. <OverdueBadge days={t.worstDays} /></p>
+            ) : t.onHold.gt(0) ? (
+              <p className="mt-4 text-sm text-amber-800">Your studies are deferred: {formatMoney(t.onHold)} past its due date is on hold, not overdue.</p>
             ) : next ? (
               <p className="mt-4 text-sm text-muted-foreground">Next installment: {formatMoney(next.unpaid)} due {formatDate(next.dueDate)}.</p>
             ) : <p className="mt-4 text-sm text-muted-foreground">Nothing is due.</p>}
@@ -124,15 +126,15 @@ export default async function StudentHome(props: PageProps<"/student">) {
                 <p className="mt-5 mb-2.5 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase">Installments</p>
                 <ul className="grid gap-2 text-sm">
                   {planRows.map((i) => {
-                    const state = i.unpaid.isZero() ? "paid" : i.isOverdue ? "overdue" : i === firstUnpaid ? "next" : "later";
+                    const state = i.unpaid.isZero() ? "paid" : i.isOverdue ? "overdue" : i.isOnHold ? "held" : i === firstUnpaid ? "next" : "later";
                     return (
                       <li key={i.id} className="flex items-center gap-3">
-                        <span className={cn("size-2.5 shrink-0 rounded-full", { paid: "bg-band-pass", overdue: "bg-band-fail", next: "bg-saffron", later: "bg-portal-soft" }[state])} aria-hidden />
+                        <span className={cn("size-2.5 shrink-0 rounded-full", { paid: "bg-band-pass", overdue: "bg-band-fail", held: "bg-amber-400", next: "bg-saffron", later: "bg-portal-soft" }[state])} aria-hidden />
                         <span className="flex-1 tabular-nums">{formatDate(i.dueDate)}</span>
                         <b className="tabular-nums">{formatMoney(i.unpaid.isZero() ? i.amount : i.unpaid)}</b>
-                        <span className={cn(pill, "w-16 text-center", {
-                          paid: "bg-[#e6f4ea] text-[#2f6b47]", overdue: "bg-destructive/10 text-destructive", next: "bg-saffron-tint text-[#8a5300]", later: "bg-muted text-muted-foreground",
-                        }[state])}>{{ paid: "Paid", overdue: "Overdue", next: "Next", later: "Later" }[state]}</span>
+                        <span className={cn(pill, "min-w-16 text-center", {
+                          paid: "bg-[#e6f4ea] text-[#2f6b47]", overdue: "bg-destructive/10 text-destructive", held: "bg-amber-50 text-amber-800", next: "bg-saffron-tint text-[#8a5300]", later: "bg-muted text-muted-foreground",
+                        }[state])}>{{ paid: "Paid", overdue: "Overdue", held: "On hold", next: "Next", later: "Later" }[state]}</span>
                       </li>
                     );
                   })}

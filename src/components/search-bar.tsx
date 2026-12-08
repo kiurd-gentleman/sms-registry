@@ -4,7 +4,7 @@ import { SearchIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 
 /**
- * GET search form via next/form (D-071, D-148): stays in the app (no full reload); the query lives in the URL (?q=), so results survive a refresh and can be shared.
+ * GET search form via FilterForm (D-071, D-152, D-153): stays in the app (no full reload); the query lives in the URL (?q=), so results survive a refresh and can be shared.
  * Submitting resets to page 1 (no ?page= in the form). `keep` carries other params (e.g. ?year=); `children` adds filters.
  */
 export function SearchBar({ path, q, placeholder, keep = {}, active, children }: {

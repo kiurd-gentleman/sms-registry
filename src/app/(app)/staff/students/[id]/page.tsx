@@ -56,7 +56,7 @@ export default async function StudentPage(props: PageProps<"/staff/students/[id]
   const history = await prisma.auditLog.findMany({ where: historyWhere, orderBy: { occurredAt: "desc" }, skip: historySkip, take: historyInfo.size });
   const { totals } = account;
   const credit = totals.balance.isNegative();
-  const next = account.schedule.flatMap((fa) => fa.installments).filter((i) => !i.cancelledAt && i.unpaid.gt(0)).sort((x, y) => +x.dueDate - +y.dueDate)[0];
+  const next = account.schedule.flatMap((fa) => fa.installments).filter((i) => !i.cancelledAt && i.unpaid.gt(0) && !i.isOnHold).sort((x, y) => +x.dueDate - +y.dueDate)[0];
   const feeOptions = prices.map((p) => ({ yearId: p.academicYearId, label: p.academicYear.label, price: p.amount.toFixed(2), installments: p.installmentCount }));
 
   // History in plain words (same wording as the student report, D-110), with who did it.
@@ -106,7 +106,7 @@ export default async function StudentPage(props: PageProps<"/staff/students/[id]
       {/* ── Key figures ── */}
       <section aria-label="Key figures" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Tile href="#fees" label={credit ? "In credit" : "Still to pay"} value={formatMoney(totals.balance.abs())} sub={`${formatMoney(totals.paid)} paid of ${formatMoney(totals.due)}`} tone={credit ? "text-ok" : undefined} />
-        <Tile href="#fees" label="Overdue" value={formatMoney(totals.overdue)} sub={late ? `oldest ${totals.worstDays} ${totals.worstDays === 1 ? "day" : "days"} late` : "nothing late"} tone={late ? "text-destructive" : undefined} />
+        <Tile href="#fees" label="Overdue" value={formatMoney(totals.overdue)} sub={late ? `oldest ${totals.worstDays} ${totals.worstDays === 1 ? "day" : "days"} late` : totals.onHold.gt(0) ? `${formatMoney(totals.onHold)} on hold (deferred)` : "nothing late"} tone={late ? "text-destructive" : undefined} />
         <Tile href="#assessments" label="Average mark" value={average == null ? "–" : average.toFixed(1)} sub={`${published.length} published of ${grades.length} marked`} />
         <Tile href="#assessments" label="Handed in" value={`${handedIn} of ${assessments.length}`} sub={missing ? `${missing} missing` : "none missing"} tone={missing ? "text-destructive" : undefined} />
       </section>
@@ -127,6 +127,8 @@ export default async function StudentPage(props: PageProps<"/staff/students/[id]
                   )}
                   {late ? (
                     <p className="mt-1 text-sm font-medium text-destructive">{formatMoney(totals.overdue)} of this is overdue ({totals.worstDays} days late)</p>
+                  ) : totals.onHold.gt(0) ? (
+                    <p className="mt-1 text-sm text-muted-foreground">{formatMoney(totals.onHold)} past its due date is on hold while the student is deferred. It counts as overdue again if they return.</p>
                   ) : next ? (
                     <p className="mt-1 text-sm text-muted-foreground">Next payment: {formatMoney(next.unpaid)} due {formatDate(next.dueDate)}</p>
                   ) : null}
@@ -356,13 +358,14 @@ function Tile({ href, label, value, sub, tone }: { href: string; label: string; 
   );
 }
 
-/** Paid / Overdue N days / Not due yet / Cancelled. Shown in its own column, or under the installment on phones (D-068). */
-function InstallmentStatus({ i }: { i: { cancelledAt: Date | null; cancelReason: string | null; unpaid: { eq: (n: number) => boolean }; isOverdue: boolean; daysOverdue: number | null } }) {
+/** Paid / Overdue N days / On hold (deferred, D-154) / Not due yet / Cancelled. Shown in its own column, or under the installment on phones (D-068). */
+function InstallmentStatus({ i }: { i: { cancelledAt: Date | null; cancelReason: string | null; unpaid: { eq: (n: number) => boolean }; isOverdue: boolean; daysOverdue: number | null; isOnHold: boolean } }) {
   return (
     <>
       {i.cancelledAt ? <Badge variant="outline" title={i.cancelReason ?? ""}>Cancelled</Badge>
                             : i.unpaid.eq(0) ? <Badge className="bg-emerald-600/10 text-emerald-700 dark:text-emerald-400">Paid</Badge>
                             : i.isOverdue ? <OverdueBadge days={i.daysOverdue ?? 0} />
+                            : i.isOnHold ? <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800" title="Past its due date, but the student is deferred, so it isn't overdue">On hold (deferred)</Badge>
                             : <Badge variant="outline">Not due yet</Badge>}
     </>
   );

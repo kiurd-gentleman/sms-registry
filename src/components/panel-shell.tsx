@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PendingNavProvider } from "@/components/pending-nav";
+import { SidebarScroll } from "@/components/sidebar-scroll";
 import { Sparkles } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { AppNav, type NavItem } from "@/components/app-nav";
@@ -34,7 +35,9 @@ export function StaffShell({ nav, aiNav = [], user, aiWaiting = 0, children }: P
           </div>
         </div>
         <p className="mx-6 mb-2 hidden text-[11px] font-bold tracking-[0.08em] text-[#6b7c97] uppercase lg:block">Workspace</p>
-        <div className="px-3 pb-3 lg:flex-1 lg:overflow-y-auto lg:pb-0">
+        {/* D-150: min-h-0 lets this flex child shrink, so the menu scrolls inside the screen-tall sidebar.
+            D-155: <SidebarScroll> + `.sidebar-scroll` (globals.css) = slim hover-only scrollbar + edge fades when items are hidden. */}
+        <SidebarScroll className="px-3 pb-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pb-4">
           <AppNav items={nav} variant="sidebar" />
           {aiNav.length > 0 && (
             <div className="mt-2 lg:mt-6">
@@ -52,7 +55,7 @@ export function StaffShell({ nav, aiNav = [], user, aiWaiting = 0, children }: P
               <Link href="/staff/ai/decisions" className="inline-flex h-8 items-center rounded-md bg-registry px-3 text-xs font-bold text-white transition-colors hover:bg-registry-deep">Review</Link>
             </div>
           )}
-        </div>
+        </SidebarScroll>
         <div className="hidden items-center gap-2 border-t border-white/[0.08] px-3 py-3 lg:flex">
           {/* D-119: the user row opens My profile. */}
           <Link href="/staff/profile" title="My profile" className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-white/[0.06]">

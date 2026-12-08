@@ -46,7 +46,7 @@ Store facts, calculate everything else; every table earns its place; the databas
 ## Key logic
 - **Student ID**: `INSERT … ON CONFLICT (year) DO UPDATE SET last_value = last_value+1 RETURNING` inside the create transaction → `SMS-<startYear>-<0000>`; same transaction creates FeeAssignment + Installments + audit row.
 - **Balance** = Σ active installments − Σ PAYMENT + Σ REVERSAL (negative = credit). Never stored.
-- **Overdue** = installment uncovered (payments applied oldest-due-first) and dueDate < as_of → `installment_status(as_of)`, aging 0–30/31–60/60+.
+- **Overdue** = installment uncovered (payments applied oldest-due-first) and dueDate < as_of and the student isn't Deferred (D-154, migration `20261208120000_deferred_not_overdue`) → `installment_status(as_of)`, aging 0–30/31–60/60+.
 - **Submission window**: ≤ deadline resubmit freely · deadline–closesAt one late only if none exists · > closesAt 409. Late derived.
 - **Results**: staff read `v_grade_results`, students read `v_student_marksheet`. Change after publish → reason + AuditLog.
 - **DB-enforced**: CHECKs, unique keys, append-only triggers (payments, submission_versions, audit_logs), status trigger, pg_trgm search.

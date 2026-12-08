@@ -86,4 +86,21 @@ describe("fees and payments", () => {
     assert.ok(["0–30 days", "31–60 days", "60+ days"].includes(row.bucket));
     assert.ok(!r.body.students.some((x: Json) => x.student_id === paidUp.id), "paid in full → not overdue");
   });
+
+  // D-154: deferring pauses "overdue" (not the debt); returning to Enrolled brings it back.
+  test("a Deferred student still owes the fee but isn't overdue; back to Enrolled → overdue again", async () => {
+    const d = await enrol(fx, "Deferred Overdue Student");
+    const account = async () => (await fx.staff.get(`/api/students/${d.id}/account`)).body.totals;
+    const listed = async () => (await fx.staff.get("/api/fees/overdue")).body.students.some((x: Json) => x.student_id === d.id);
+    assert.ok(money((await account()).overdue) > 0 && (await listed()), "enrolled: first installment overdue");
+
+    assert.equal((await fx.staff.post(`/api/students/${d.id}/status`, { status: "DEFERRED", reason: "Medical leave" })).status, 200);
+    const paused = await account();
+    assert.equal(money(paused.overdue), 0, "deferred: nothing overdue");
+    assert.equal(money(paused.balance), 3000, "deferred: still owes the whole fee");
+    assert.equal(await listed(), false, "deferred: not in the overdue report");
+
+    assert.equal((await fx.staff.post(`/api/students/${d.id}/status`, { status: "ENROLLED", reason: "Back from leave" })).status, 200);
+    assert.ok(money((await account()).overdue) > 0 && (await listed()), "back to Enrolled: overdue again");
+  });
 });

@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { SearchIcon } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { FilterForm, PendingArea, PendingLink } from "@/components/pending-nav";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { StatusBadge } from "@/components/badges";
 import { Pagination } from "@/components/pagination";
 import { paginate, pageParam } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { resultsOverview } from "@/server/results";
+import { referenceData } from "@/server/students";
 import { ReleaseControls } from "../students/[id]/actions";
 
 type Row = Awaited<ReturnType<typeof resultsOverview>>[number];
@@ -17,6 +21,8 @@ const TABS: { id: string; label: string; match: (r: Row) => boolean }[] = [
   { id: "all", label: "All", match: () => true },
 ];
 
+const inputCls = "h-8 rounded-lg border border-input bg-background px-2.5 text-sm";
+
 const REASON: Record<string, string> = {
   FEES_OUTSTANDING: "Fees outstanding",
   ACADEMIC_MISCONDUCT: "Misconduct investigation",
@@ -27,11 +33,29 @@ const REASON: Record<string, string> = {
 
 export default async function ResultsPage(props: PageProps<"/staff/results">) {
   const sp = await props.searchParams;
-  const all = await resultsOverview();
-  const counts = Object.fromEntries(TABS.map((t) => [t.id, all.filter(t.match).length]));
+  const [all, ref] = await Promise.all([resultsOverview(), referenceData()]);
+  // Search + filters (D-156, D-157), same set as the Students page: name / Student ID / programme text, programme,
+  // status, academic year. Tab counts follow them; the summary tiles stay whole-registry.
+  const get = (k: string) => (typeof sp[k] === "string" && sp[k] ? (sp[k] as string).trim() : "");
+  const f = { q: get("q"), programmeId: get("programmeId"), status: get("status"), academicYearId: get("academicYearId") };
+  const needle = f.q.toLowerCase().replace(/\s+/g, " ");
+  const found = all.filter((r) =>
+    (!needle || [r.fullName, r.studentNumber, r.programme].some((v) => v.toLowerCase().includes(needle))) &&
+    (!f.programmeId || r.programmeId === f.programmeId) &&
+    (!f.status || r.status === f.status) &&
+    (!f.academicYearId || String(r.academicYearId) === f.academicYearId));
+  const filtered = Object.values(f).some(Boolean);
+  /** Same filters, another tab (tabs, "See all"). */
+  const hrefFor = (tabId: string) => {
+    const u = new URLSearchParams({ tab: tabId });
+    for (const [k, v] of Object.entries(f)) if (v) u.set(k, v);
+    return `/staff/results?${u}`;
+  };
+  const counts = Object.fromEntries(TABS.map((t) => [t.id, found.filter(t.match).length]));
+  const overall = Object.fromEntries(TABS.map((t) => [t.id, all.filter(t.match).length]));
   // Default to "To decide" while anything is waiting; otherwise show everyone.
   const tab = TABS.find((t) => t.id === sp.tab) ?? (counts.todo ? TABS[0] : TABS[3]);
-  const { items: rows, info } = paginate(all.filter(tab.match), pageParam(sp.page));
+  const { items: rows, info } = paginate(found.filter(tab.match), pageParam(sp.page));
   const sum = (k: "draft" | "published" | "withheld") => all.reduce((n, r) => n + r[k], 0);
   const totals = { draft: sum("draft"), published: sum("published"), withheld: sum("withheld") };
 
@@ -45,39 +69,63 @@ export default async function ResultsPage(props: PageProps<"/staff/results">) {
 
       {/* ── Key figures ── */}
       <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Tile label="Waiting to publish" value={totals.draft} sub={`${counts.todo} ${counts.todo === 1 ? "student" : "students"} to decide`} dot="bg-amber-500" />
+        <Tile label="Waiting to publish" value={totals.draft} sub={`${overall.todo} ${overall.todo === 1 ? "student" : "students"} to decide`} dot="bg-amber-500" />
         <Tile label="Published" value={totals.published} sub="students can see these marks" dot="bg-emerald-600" />
-        <Tile label="Withheld" value={totals.withheld} sub={`${counts.withheld} ${counts.withheld === 1 ? "student" : "students"} see a notice`} dot="bg-slate-400" />
-        <Tile label="Overdue fees" value={counts.flagged} sub="students flagged before publishing" dot="bg-[#e0625a]" tone={counts.flagged ? "text-destructive" : undefined} />
+        <Tile label="Withheld" value={totals.withheld} sub={`${overall.withheld} ${overall.withheld === 1 ? "student" : "students"} see a notice`} dot="bg-slate-400" />
+        <Tile label="Overdue fees" value={overall.flagged} sub="students flagged before publishing" dot="bg-[#e0625a]" tone={overall.flagged ? "text-destructive" : undefined} />
       </section>
 
       <section aria-labelledby="list-h" className="rounded-2xl border bg-card p-5 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 id="list-h" className="text-lg font-bold">Students with grades</h2>
-            <p className="text-sm text-muted-foreground">Overdue fees are flagged before publishing. Staff decide; nothing is withheld automatically.</p>
+        <div>
+          <h2 id="list-h" className="text-lg font-bold">Students with grades</h2>
+          <p className="text-sm text-muted-foreground">Overdue fees are flagged before publishing. Staff decide; nothing is withheld automatically.</p>
+        </div>
+        {/* D-157: same filter row as the Students page (search + programme + status + year, Filter, Clear). */}
+        <FilterForm action="/staff/results" role="search" className="mt-4 flex flex-wrap gap-2">
+          <div className="relative min-w-64 flex-1">
+            <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input type="search" name="q" defaultValue={f.q} key={`q-${f.q}`} placeholder="Search name, Student ID or programme" aria-label="Search" className={`${inputCls} w-full pl-8`} />
           </div>
+          <select name="programmeId" defaultValue={f.programmeId} key={`p-${f.programmeId}`} aria-label="Programme" className={inputCls}>
+            <option value="">All programmes</option>
+            {ref.programmes.map((p) => <option key={p.id} value={p.id}>{p.code}: {p.name}</option>)}
+          </select>
+          <select name="status" defaultValue={f.status} key={`s-${f.status}`} aria-label="Status" className={inputCls}>
+            <option value="">All statuses</option>
+            {["ENROLLED", "DEFERRED", "WITHDRAWN", "COMPLETED"].map((st) => <option key={st} value={st}>{st[0] + st.slice(1).toLowerCase()}</option>)}
+          </select>
+          <select name="academicYearId" defaultValue={f.academicYearId} key={`y-${f.academicYearId}`} aria-label="Academic year" className={inputCls}>
+            <option value="">All years</option>
+            {ref.years.map((y) => <option key={y.id} value={String(y.id)}>{y.label}</option>)}
+          </select>
+          {tab.id !== "todo" && <input type="hidden" name="tab" value={tab.id} />}
+          <button className={buttonVariants({ variant: "secondary" })}>Filter</button>
+          {filtered && <PendingLink href={`/staff/results?tab=${tab.id}`} className={buttonVariants({ variant: "ghost" })}>Clear</PendingLink>}
+        </FilterForm>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <nav aria-label="Filter students" className="flex flex-wrap gap-1.5">
             {TABS.map((t) => {
               const on = t.id === tab.id;
               return (
-                <Link
+                <PendingLink
                   key={t.id}
-                  href={`/staff/results?tab=${t.id}`}
+                  href={hrefFor(t.id)}
                   aria-current={on ? "page" : undefined}
                   className={cn("inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted")}
                 >
                   {t.label}<span className={cn("tabular-nums", on ? "opacity-80" : "text-muted-foreground")}>{counts[t.id]}</span>
-                </Link>
+                </PendingLink>
               );
             })}
           </nav>
         </div>
 
-        <div className="mt-5">
+        <PendingArea className="mt-5">
           {rows.length === 0 ? (
             <p className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
-              {all.length === 0 ? "No grades entered yet." : tab.id === "todo" ? "Nothing waiting: every mark has been published or withheld." : "No students in this list."}
+              {all.length === 0 ? "No grades entered yet."
+                : filtered ? <>No students match these filters{tab.id !== "all" && counts.all > 0 ? <> in this list. <PendingLink href={hrefFor("all")} className="font-semibold text-primary hover:underline">See all {counts.all}</PendingLink></> : "."}</>
+                : tab.id === "todo" ? "Nothing waiting: every mark has been published or withheld." : "No students in this list."}
             </p>
           ) : (
             <ul className="divide-y overflow-hidden rounded-xl border">
@@ -116,7 +164,7 @@ export default async function ResultsPage(props: PageProps<"/staff/results">) {
             </ul>
           )}
           <div className="mt-4"><Pagination info={info} path="/staff/results" params={sp} noun="students" /></div>
-        </div>
+        </PendingArea>
       </section>
     </div>
   );

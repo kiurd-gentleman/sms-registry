@@ -89,6 +89,7 @@ export async function getStudentAccount(studentId: string) {
   const byId = new Map(statusRows.map((r) => [r.installment_id, r]));
   let due = new D(0);
   let overdue = new D(0);
+  let onHold = new D(0);
   let worstDays = 0;
   const schedule = assignments.map((a) => ({
     ...a,
@@ -99,7 +100,11 @@ export async function getStudentAccount(studentId: string) {
         overdue = overdue.plus(st.unpaid);
         worstDays = Math.max(worstDays, Number(st.days_overdue));
       }
-      return { ...i, unpaid: st ? new D(st.unpaid) : new D(0), isOverdue: Boolean(st?.is_overdue), daysOverdue: st?.days_overdue ?? null };
+      const unpaid = st ? new D(st.unpaid) : new D(0);
+      // D-154: past its date and unpaid but not overdue → the student is Deferred, so it's on hold (still owed).
+      const isOnHold = !i.cancelledAt && !st?.is_overdue && unpaid.gt(0) && i.dueDate.toISOString().slice(0, 10) < asOf;
+      if (isOnHold) onHold = onHold.plus(unpaid);
+      return { ...i, unpaid, isOverdue: Boolean(st?.is_overdue), daysOverdue: st?.days_overdue ?? null, isOnHold };
     }),
   }));
   const paid = payments.reduce((sum, p) => (p.type === "PAYMENT" ? sum.plus(p.amount) : sum.minus(p.amount)), new D(0));
@@ -107,7 +112,7 @@ export async function getStudentAccount(studentId: string) {
     asOf,
     schedule,
     payments,
-    totals: { due, paid, balance: due.minus(paid), overdue, worstDays, bucket: worstDays ? agingBucket(worstDays) : null },
+    totals: { due, paid, balance: due.minus(paid), overdue, onHold, worstDays, bucket: worstDays ? agingBucket(worstDays) : null },
   };
 }
 

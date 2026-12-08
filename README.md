@@ -93,7 +93,7 @@ For a production build instead of dev mode: `npm run build && npm start`.
 
 | Problem | Fix |
 |---|---|
-| Port 5432 already in use | Another PostgreSQL is running. Stop it, or set `DB_PORT=5433` in `.env` (and use port 5433 in `DATABASE_URL` for Option B) |
+| Port 5432 already in use | Another PostgreSQL is running. Stop it, or set `DB_PORT` to any free port in `.env`, e.g. `DB_PORT=5439` (and use that port in `DATABASE_URL` for Option B). Check a port is really free first: a second local PostgreSQL service may already use 5433 |
 | Port 3000 already in use | Option A: set `APP_PORT=3001` in `.env`. Option B: `npm run dev -- -p 3001` |
 | `npm run setup` can't connect | The database isn't up yet. Wait a few seconds after `docker compose up -d db`, then retry |
 | Don't run A and B at the same time | Both use port 3000 and the same database |
@@ -105,11 +105,11 @@ For a production build instead of dev mode: `npm run build && npm start`.
 | `npm run setup` | `prisma migrate deploy` + seed |
 | `npm run db:seed` | Wipes and re-seeds the demo data (dates are relative to today, so overdue and late examples always work) |
 | `npm test` | 91 business-rule, sign-in and database-guard tests (needs a seeded DB) |
-| `npm run test:api` | 41 **API tests over real HTTP** against the running app: sign-in and lockout, 401/403 for every role, validation errors, overpayment, duplicates, stale grades, fake PDF, late resubmission, published-only marksheet, grade bands. They create their own programme and students, so seeded records aren't needed or changed |
+| `npm run test:api` | 42 **API tests over real HTTP** against the running app: sign-in and lockout, 401/403 for every role, validation errors, overpayment, duplicates, stale grades, fake PDF, late resubmission, published-only marksheet, grade bands. They create their own programme and students, so seeded records aren't needed or changed |
 | `npm run test:e2e` | 5 **browser journeys** in Chromium (Playwright): enrol a student, take a payment, hand in on time and late, grade and publish, staff pages refused to students. First time: `npx playwright install chromium` |
 | `npm run typecheck` / `npm run lint` / `npm run build` | Quality checks |
 
-`test:api` and `test:e2e` need the app running (`npm run dev`, or Docker); set `API_BASE_URL` / `E2E_BASE_URL` for another address. They add clearly named "API Test …" records; `npm run db:seed` resets the database. **CI** (`.github/workflows/ci.yml`) runs all of it on every push against a fresh database: type check, lint, unit tests, production build, then the API and browser tests against the running build, plus Dev Studio's guardrail tests.
+`test:api` and `test:e2e` need the app running (`npm run dev`, or Docker). For another address set `API_BASE_URL` (e.g. `http://localhost:3002`): both suites create their test data through it, and the browser tests use it as their address too. Setting only `E2E_BASE_URL` would send the test data to `localhost:3000`. They add clearly named "API Test …" records; `npm run db:seed` resets the database. **CI** (`.github/workflows/ci.yml`) runs all of it on every push against a fresh database: type check, lint, unit tests, production build, then the API and browser tests against the running build, plus Dev Studio's guardrail tests.
 
 ### Environment variables
 
@@ -155,20 +155,20 @@ With `DEMO_MODE="true"` the sign-in page lists every demo account (staff and stu
 - **Sign-in attempts**: the same message for every failure ("Email or password is incorrect"), the same response time for unknown emails, and 15 minutes locked after 5 failures.
 - **New students**: enrolling a student creates a one-time temporary password, shown to staff once. Only its hash is stored.
 
-Not built (outside the brief): password reset by email, students changing their own password, staff permission levels.
+Staff and students can change their own password (My profile). Not built (outside the brief): password reset by email, staff permission levels.
 
 ## Try the edge cases (seed data)
 
-Seed: 2 programmes (BSc Computer Science £9,250 in 3 installments; MBA £12,000 in 10), 4 modules, 5 assessments, 8 students, 22 ledger entries, graded and ungraded work.
+Seed: 2 programmes (BSc Computer Science £9,250 in 3 installments; MBA £12,000 in 10), 4 modules, 5 assessments, 8 students, 21 ledger entries (one a reversal), graded and ungraded work.
 
 | Student | What to look at |
 |---|---|
 | **Ayesha Rahman** | Paid on time. Resubmitted before the deadline (two versions). Grade changed 68 → 72 *after* publication, with a reason in the audit trail. Distinction |
 | **Daniel Okafor** | 60+ days overdue. Result **withheld** for fees, so the student sees "withheld", not a mark. Submitted late. Publishing to him returns `409 OVERDUE_FEES` until staff confirm |
-| **Priya Sharma** | Scholarship discount. A bounced cheque was **reversed** (ledger entry, not a deletion). Mark of exactly **40** = Pass |
-| **Tom Becker** | **Deferred**: can't submit work |
+| **Priya Nair** | Scholarship discount. A bounced cheque was **reversed** (ledger entry, not a deletion). Mark of exactly **40** = Pass |
+| **Tom Fischer** | **Deferred**: can't submit work |
 | **Lena Kowalski** | **Withdrawn**: future installments cancelled, past ones still owed. Mark 39 = Fail, published with the overdue warning confirmed |
-| **Marcus Chen** / **Sofia Rossi** | Overdue 0–30 and 31–60 days. Draft grades (60, 70) not yet visible to them |
+| **Marcus Chen** / **Sofia Martins** | Overdue 0–30 and 31–60 days. Draft grades (60, 70) not yet visible to them |
 | **James Whitfield** | Previous year, **Completed**, paid in full then given a £150 bursary, so a £150 **credit** balance |
 
 The **Today** page (staff home) shows overdue fees by age bucket, late work waiting for a grade, results ready to publish and upcoming deadlines.
@@ -197,7 +197,7 @@ The **Today** page (staff home) shows overdue fees by age bucket, late work wait
 
 Each one is logged with its reason as a numbered decision (D-001…) in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-1. **"Overdue" needs a due date.** The brief gives none. Fees are split into installments with due dates. An installment is overdue when payments (applied oldest first) don't cover it and its due date has passed. Overdue amounts are aged into 0–30, 31–60 and 60+ days.
+1. **"Overdue" needs a due date.** The brief gives none. Fees are split into installments with due dates. An installment is overdue when payments (applied oldest first) don't cover it and its due date has passed. Overdue amounts are aged into 0–30, 31–60 and 60+ days. **While a student is Deferred**, their past-due installments are *on hold*, not overdue: still owed, but not flagged, not in the overdue report and not blocking results. If they return, the same installments count as overdue again.
 2. **Late vs. resubmission.** Before the deadline, resubmit freely. After it, a student who submitted nothing may submit once (flagged late), but an on-time submission can't be replaced by a late one. An optional hard cut-off (`closesAt`) closes the assessment completely.
 3. **Who can submit:** only **Enrolled** students, and only to assessments on their own programme.
 4. **Status lifecycle:** Enrolled → Deferred / Withdrawn / Completed; Deferred → Enrolled / Withdrawn; Withdrawn and Completed are final. Defer and withdraw need a reason. Withdrawal cancels future installments.
@@ -205,6 +205,21 @@ Each one is logged with its reason as a numbered decision (D-001…) in [`docs/D
 6. **Publish/withhold "per student"** works per student (all their results at once) and per grade. Withholding needs a reason. Publishing to a student with overdue fees returns a warning that staff must confirm. Nothing is auto-withheld silently.
 7. **Changing a published grade** needs a reason and is written to the audit log. Two markers editing the same grade get `409 STALE` instead of silently overwriting each other (optimistic lock).
 8. **Currency and timezone** are deployment settings (one institution = one currency). Times are stored in UTC.
+
+## Known limitations (found, not built)
+
+The brief doesn't cover these cases, so I listed them instead of building beyond the brief. Found in a corner-case audit of the server code (2026-12-06), checked again in the code on 2026-12-08.
+
+| Case | What happens today | Workaround now | How I'd handle it |
+|---|---|---|---|
+| **Student enrolled mid-year** | The fee plan starts at the academic year's start, so installments already past their date are **overdue on the day of enrolment** | Staff record the payment or adjust the fee on day one | Move installments already due to the enrolment date (or spread them over the ones left) |
+| **Editing a withheld mark** | A reason is required to change a **published** mark, but not a **withheld** one (`src/server/results.ts`) | The change is still in the audit log (before/after, who, when) | Require a reason once a mark has left Draft |
+| **Refunds** | No refund type. A payment can only be **reversed** (for mistakes, e.g. a bounced cheque) | Reverse the payment, with a reason | A Refund entry that reduces credit, with its own reference and approval |
+| **Payment references** | Unique across **all** students, so two students' bank transfers can't share a reference | Add a suffix (e.g. `BT-1234-A`) | Unique per student + method, or per bank statement line |
+| **Editing an assessment** | Title, deadline and cut-off can't be changed after creation | Create a new assessment | Edit allowed until the first submission; deadline moves logged in the audit |
+| **Extension for one student** | One deadline for everyone; late is late | Mark the late submission on its merits | Per-student deadline override with a reason, used by the late check |
+
+Also known: no forgot-password / reset, sign-in lockout is per server instance, and re-pricing a fee replaces its plan (the old plan stays only in the audit log). More detail: [FEES.md §8](docs/FEES.md), [AUTH.md §8](docs/AUTH.md).
 
 ---
 

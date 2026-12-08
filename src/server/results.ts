@@ -152,6 +152,7 @@ export async function resultsOverview() {
   const overdueIds = new Set(overdue.students.map((s) => s.student_id));
   return students.map((s) => ({
     id: s.id, studentNumber: s.studentNumber, fullName: s.fullName, programme: s.programme.code, status: s.status,
+    programmeId: s.programmeId, academicYearId: s.academicYearId,
     draft: s.grades.filter((g) => g.resultStatus === "DRAFT").length,
     published: s.grades.filter((g) => g.resultStatus === "PUBLISHED").length,
     withheld: s.grades.filter((g) => g.resultStatus === "WITHHELD").length,

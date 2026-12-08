@@ -6,7 +6,7 @@ import { pageNumbers, type PageInfo } from "@/lib/pagination";
 type Params = Record<string, string | string[] | undefined>;
 
 /**
- * "Showing 21–40 of 87" + Previous / page numbers / Next (D-068). Links load in-app with the table loader (D-149); the other URL params
+ * "Showing 21–40 of 87" + Previous / page numbers / Next (D-068). Links load in-app with the table loader (D-153); the other URL params
  * (search, filters, ?year=) are kept, and `param` lets one page hold two lists (e.g. ?history=2).
  * Always shown, even for a single page (D-074); hidden only when the list is empty (the page shows its own empty state).
  */

@@ -23,7 +23,7 @@ export default async function MyFeesPage(props: PageProps<"/student/fees">) {
   const t = account.totals;
   const paidShare = t.due.gt(0) ? Math.min(100, Math.max(0, Math.round(t.paid.div(t.due).mul(100).toNumber()))) : 100;
   const all = account.schedule.flatMap((a) => a.installments);
-  const next = all.find((i) => !i.cancelledAt && i.unpaid.gt(0) && !i.isOverdue);
+  const next = all.find((i) => !i.cancelledAt && i.unpaid.gt(0) && !i.isOverdue && !i.isOnHold);
   const plans = [...account.schedule].reverse();
   const payments = paginate([...account.payments].reverse(), pageParam(sp.page));
 
@@ -48,6 +48,8 @@ export default async function MyFeesPage(props: PageProps<"/student/fees">) {
             <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">
               {formatMoney(t.overdue)} is overdue, the oldest by {t.worstDays} {t.worstDays === 1 ? "day" : "days"}. Please pay or contact the Registry.
             </p>
+          ) : t.onHold.gt(0) ? (
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">Your studies are deferred, so {formatMoney(t.onHold)} that has passed its due date is on hold, not overdue. It becomes due again when you return. Contact the Registry with any questions.</p>
           ) : next ? (
             <p className="rounded-xl bg-saffron-tint px-4 py-3 text-sm font-semibold text-[#8a5300]">Next: {formatMoney(next.unpaid)} due {formatDate(next.dueDate)}.</p>
           ) : (
@@ -60,7 +62,7 @@ export default async function MyFeesPage(props: PageProps<"/student/fees">) {
         <h2 id="plans-h" className="text-xl font-extrabold">Payment plans</h2>
         {plans.length === 0 && <p className="rounded-2xl border bg-card px-5 py-6 text-muted-foreground">No fees have been charged yet.</p>}
         {plans.map((plan) => {
-          const firstUnpaid = plan.installments.find((i) => !i.cancelledAt && i.unpaid.gt(0));
+          const firstUnpaid = plan.installments.find((i) => !i.cancelledAt && i.unpaid.gt(0) && !i.isOnHold);
           const cut = plan.installments.some((i) => i.cancelledAt);
           return (
             <article key={plan.id} className="rounded-2xl border bg-card p-5 sm:p-6">
@@ -89,6 +91,7 @@ export default async function MyFeesPage(props: PageProps<"/student/fees">) {
                       const st = i.cancelledAt ? { l: "Cancelled", c: "bg-muted text-muted-foreground" }
                         : i.unpaid.isZero() ? { l: "Paid", c: "bg-[#e6f4ea] text-[#2f6b47]" }
                         : i.isOverdue ? { l: `Overdue ${i.daysOverdue} ${i.daysOverdue === 1 ? "day" : "days"}`, c: "bg-destructive/10 text-destructive" }
+                        : i.isOnHold ? { l: "On hold (deferred)", c: "bg-amber-50 text-amber-800" }
                         : i === firstUnpaid ? { l: "Next", c: "bg-saffron-tint text-[#8a5300]" }
                         : { l: "Not due yet", c: "bg-muted text-muted-foreground" };
                       return (

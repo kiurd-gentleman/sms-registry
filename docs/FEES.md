@@ -37,7 +37,7 @@ Decisions: D-001, D-002, D-004, D-020..D-022, D-024, D-053. Code root: `student-
 - **Payment:** amount > 0 (commas, spaces, £ stripped first, D-056); never more than the balance (409 `OVERPAYMENT`, D-072; button disabled when nothing is owed). Check + insert run in one transaction that first locks the student row (`FOR UPDATE`, D-076), so two payments at the same moment can't both pass; date real (D-078) and ≤ today, reference 3–64 chars + unique (409 DUPLICATE). No overpayment (D-072). Credit (negative balance) only arises when the fee drops after payment (later discount, lower price applied, withdrawal cut).
 - **Reversal:** linked to the payment, reason required, once per payment.
 - **Balance** = Σ non-cancelled installments − Σ PAYMENT + Σ REVERSAL.
-- **Overdue** (D-001, D-020): payments (received ≤ as_of) fill installments oldest-due-first; an installment is overdue if due_date < as_of and not fully covered. as_of = today in `APP_TIMEZONE` (D-024). Aging buckets 0–30 / 31–60 / 60+ by worst days.
+- **Overdue** (D-001, D-020): payments (received ≤ as_of) fill installments oldest-due-first; an installment is overdue if due_date < as_of and not fully covered, **unless the student is Deferred** (D-154): then it is **on hold** (still owed, balance unchanged, `isOnHold` + `totals.onHold` from `getStudentAccount`), not overdue, so it's out of the overdue report, aging, the results-publish warning and AI tools. Uses the current status: back to Enrolled → overdue again from the original due dates (no reschedule). as_of = today in `APP_TIMEZONE` (D-024). Aging buckets 0–30 / 31–60 / 60+ by worst days.
 - **Withdrawn:** future installments cancelled, past ones still owed (D-022). Deferred: not charged next year until return.
 
 ## 5. Fees page (`/staff/fees`, D-053) and Programmes page (`/staff/programmes`, D-062)
@@ -57,13 +57,13 @@ Order = what staff do most:
 ## 6. Student Fees card (`/staff/students/[id]#fees`, D-053)
 1. **Headline:** "Owes £X" / "Paid in full" / "In credit £X"; red "£Y of this is overdue (N days late)" or "Next payment: £Z due …"; small "Charged · received".
 2. **Record a payment** button (top right) → dialog (D-061): amount, date (default today, max today), reference, method.
-3. **Payment plan:** per year, "price minus discount (reason)"; rows "1 of 3", due, amount, still to pay, status (Paid / Overdue N days / Not due yet / Cancelled).
+3. **Payment plan:** per year, "price minus discount (reason)"; rows "1 of 3", due, amount, still to pay, status (Paid / Overdue N days / On hold (deferred) / Not due yet / Cancelled). Deferred with past-due unpaid: Overdue tile £0 + "£X on hold (deferred)", headline explains it counts as overdue again on return (D-154).
 4. **Payments received:** ledger with Reverse button; note that payments are never edited.
 5. **Fee for this student** (`<details>`): auto-opens if not charged for the current year or the programme price changed. Year (only years with a price), discount + reason (prefilled from current), summary "price − discount = net, in N installments · currently charged …", button "Charge £X" or "Update fee". Cut plans show a note instead of a button.
 
 ## 6b. Student portal (`/student` fees card, `/student/fees`, D-109)
 - Same `getStudentAccount` as staff → same balance/overdue numbers. Read-only: no payment, no re-pricing.
-- `/student/fees`: totals (Charged = Σ non-cancelled installments, Paid = payments − reversals, Still to pay / In credit, Overdue) · every year's plan (Paid / Overdue N days / Next = first unpaid / Not due yet / Cancelled) · payments with reversals as negative "Correction". Staff names (recorded by) not shown.
+- `/student/fees`: totals (Charged = Σ non-cancelled installments, Paid = payments − reversals, Still to pay / In credit, Overdue) · every year's plan (Paid / Overdue N days / On hold (deferred) / Next = first unpaid not on hold / Not due yet / Cancelled); deferred student sees an amber "on hold, not overdue" note (D-154) · payments with reversals as negative "Correction". Staff names (recorded by) not shown.
 
 ## 7. Verified
 - 2026-12-05: apply on live data inside a rolled-back tx: MBA 2026/27, 3 students £12,000/10 → £15,500/3, second run no-op, rollback restored. Screens checked on :3000.
