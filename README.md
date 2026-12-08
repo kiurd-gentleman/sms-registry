@@ -63,40 +63,75 @@ The project folder is shared with the containers, not copied: Dev Studio works o
 
 ### Option B: Manual run (Node on your machine)
 
-Needs **Node 20.19+** (tested on 24) and PostgreSQL 14+.
+**You need:** Node **20.19+** (tested on 24; check with `node -v`) and PostgreSQL **14+**, either installed on your machine or in Docker.
 
-**1. Start a database**: pick one:
+Run every command from the project folder (`sms-registry`). Windows: PowerShell or Command Prompt; where a command differs, both are shown.
+
+#### Step 1. Get a database
+
+Pick **one**:
+
+**(a) PostgreSQL in Docker** (nothing else to install). Creates user `sms` / password `sms` and database `sms` (`sms_shadow` is only needed for creating new migrations):
 
 ```bash
-docker compose up -d db           # (a) PostgreSQL 17 in Docker, only the database
+docker compose up -d db
 ```
 
+**(b) PostgreSQL already installed on your machine.** Create the app's user and databases **once**, as the `postgres` superuser (it asks for the password you chose when installing PostgreSQL):
+
 ```bash
-# (b) PostgreSQL installed locally (e.g. the Windows installer). Once, as the postgres superuser:
 psql -U postgres -c "CREATE ROLE sms LOGIN PASSWORD 'sms' CREATEDB;" -c "CREATE DATABASE sms OWNER sms;" -c "CREATE DATABASE sms_shadow OWNER sms;"
 ```
 
-**2. Configure, install, set up, run:**
+- **`psql` is not recognized** (the Windows installer doesn't add it to PATH): call it by its full path (change `17` to your version). PowerShell:
+  ```powershell
+  & "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -c "CREATE ROLE sms LOGIN PASSWORD 'sms' CREATEDB;" -c "CREATE DATABASE sms OWNER sms;" -c "CREATE DATABASE sms_shadow OWNER sms;"
+  ```
+  Command Prompt: the same line without the leading `& `.
+- **Prefer a GUI?** In pgAdmin: *Login/Group Roles → Create*: name `sms`, password `sms`, privileges *Can login* + *Create databases*. Then *Databases → Create* twice: `sms` and `sms_shadow`, owner `sms`.
+- **"role sms already exists"**: already done, just make sure both databases exist.
+- **Your own user instead of `sms`**, or **PostgreSQL on another port** (e.g. 5433): fine, put that user, password and port in both URLs in `.env` (step 2).
+
+#### Step 2. Create `.env`
 
 ```bash
-cp .env.example .env              # PowerShell: Copy-Item .env.example .env  (defaults point at sms@localhost:5432)
-                                  # (npm install works without it; setup needs it: "Connection url is empty" = no .env)
-npm install                       # also generates the Prisma client
-npm run setup                     # applies migrations + loads demo data
-npm run dev                       # http://localhost:3000
+cp .env.example .env              # macOS / Linux / Git Bash
+Copy-Item .env.example .env       # Windows PowerShell
+copy .env.example .env            # Windows Command Prompt
 ```
 
-For a production build instead of dev mode: `npm run build && npm start`.
+The defaults work as they are with step 1 (a) or (b): `DATABASE_URL="postgresql://sms:sms@localhost:5432/sms?schema=public"`. Change it only if your user, password, port or database name differ. The example `SESSION_SECRET` is accepted for the demo (`DEMO_MODE="true"`); for anything real, replace it with the output of `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
 
-(Prisma's PGlite server `npx prisma dev` also works: use the URL it prints, plus `SHADOW_DATABASE_URL` on its second port and `DB_POOL_MAX=1`. It doesn't survive a reboot.)
+#### Step 3. Install, set up, run
+
+```bash
+npm install                       # packages + Prisma client
+npm run setup                     # creates the tables (migrations) + loads the demo data
+npm run dev                       # starts the app
+```
+
+- `npm install` prints a few `npm warn … peer dependency eslint` lines: harmless (one lint plugin lists ESLint 9; the project uses 10).
+- `npm run setup` ends with `Seeded <this year> (+ <last year>): { … students: 33 … }`. That means the database is ready.
+
+#### Step 4. Open it
+
+Open **http://localhost:3000** → **Sign in** → pick any account from the **Demo accounts** list under the form (password `password`), e.g. `registry@example.edu` for staff, `ayesha.rahman@student.example.edu` for a student.
+
+**Later:** `npm run db:seed` resets to fresh demo data. After pulling new code: `npm install`, then `npx prisma migrate deploy` (keeps your data). Production build instead of dev mode: `npm run build` then `npm start`.
+
+(Prisma's PGlite server `npx prisma dev` also works instead of PostgreSQL: use the URL it prints, plus `SHADOW_DATABASE_URL` on its second port and `DB_POOL_MAX=1`. It doesn't survive a reboot.)
 
 ### Common problems
 
 | Problem | Fix |
 |---|---|
-| Port 5432 already in use | Another PostgreSQL is running. Stop it, or set `DB_PORT` to any free port in `.env`, e.g. `DB_PORT=5439` (and use that port in `DATABASE_URL` for Option B). Check a port is really free first: a second local PostgreSQL service may already use 5433 |
+| `npm install` fails with `PrismaConfigEnvError: Cannot resolve environment variable: DATABASE_URL` (older copies) or `npm run setup` says `Connection url is empty` | There is no `.env`. Do step 2, then run the command again |
+| `P1000: Authentication failed against database server` | The user/password in `DATABASE_URL` doesn't match the database. Re-run step 1 (b), or put your own user and password in `.env` |
+| `P1001: Can't reach database server at localhost:5432` | PostgreSQL isn't running, or runs on another port. Windows: *Services* → start **postgresql-x64-NN**. Docker: `docker compose up -d db` and wait a few seconds. Other port: change `5432` in `.env` |
+| `psql` is not recognized | Use its full path (step 1 b) or pgAdmin |
+| Port 5432 already in use (Docker) | A local PostgreSQL already uses it: use that one (step 1 b) instead, or set `DB_PORT=5439` in `.env` and use `5439` in `DATABASE_URL`. A second local PostgreSQL service may already use 5433 |
 | Port 3000 already in use | Option A: set `APP_PORT=3001` in `.env`. Option B: `npm run dev -- -p 3001` |
-| `npm run setup` can't connect | The database isn't up yet. Wait a few seconds after `docker compose up -d db`, then retry |
+| After `npm start`, signing in just returns to the sign-in page when opened by IP or another host name over `http://` | Set `COOKIE_SECURE="false"` in `.env` (production builds mark the cookie HTTPS-only; browsers allow that on `http://localhost` only) |
 | Don't run A and B at the same time | Both use port 3000 and the same database |
 
 ### Useful scripts
