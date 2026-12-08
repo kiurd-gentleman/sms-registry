@@ -94,7 +94,7 @@ async function main() {
   // ── Fees & payments ──
   const instalments = async (studentId: string) =>
     prisma.installment.findMany({ where: { feeAssignment: { studentId } }, orderBy: [{ dueDate: "asc" }, { sequence: "asc" }] });
-  const payInstalments = async (studentId: string, count: number, ref: string, method: "BANK_TRANSFER" | "CARD" = "BANK_TRANSFER") => {
+  const payInstalments = async (studentId: string, count: number, ref: string, method: "BANK_TRANSFER" | "CARD" | "SPONSOR" = "BANK_TRANSFER") => {
     const list = (await instalments(studentId)).slice(0, count);
     for (const [i, inst] of list.entries()) {
       const paidOn = new Date(Math.min(inst.dueDate.getTime() - 2 * DAY, today.getTime()));
@@ -162,6 +162,121 @@ async function main() {
   await releaseResults(priya.id, { action: "publish" }, staff.id);
   await releaseResults(daniel.id, { action: "withhold", reason: "FEES_OUTSTANDING", note: "Release once the first installment is paid" }, staff.id);
   await releaseResults(lena.id, { action: "publish", confirmOverdue: true }, staff.id); // overdue, but staff confirmed publishing
+
+  // ── A realistic cohort around the edge cases (D-158) ──────────────────────────────────────────────
+  // 25 more (fictional) students so lists, dashboards and totals look like a working registry: most pay on time,
+  // some are a little behind, a few are badly overdue; scholarships, a bounced cheque, withdrawals, a deferral,
+  // last year's graduates (one still owing), and marks across every band, mostly published, a few still to decide.
+  // Same service layer as above, so every rule (fee plan, overpayment cap, status lifecycle, publish guard) applies.
+  const ds = await prisma.programme.create({ data: { code: "MSC-DS", name: "MSc Data Science", durationYears: 1 } });
+  for (const yr of [previous, current]) {
+    await upsertProgrammeFee({ programmeId: ds.id, academicYearId: yr.id, amount: "14500.00", installmentCount: 4 }, staff.id);
+  }
+
+  const cohort: Record<string, { id: string }> = {};
+  const people: [key: string, name: string, dob: string, programmeId: string, yearId?: number][] = [
+    // BSc Computer Science, this year
+    ["oliver", "Oliver Bennett", "2005-02-11", cs.id], ["amara", "Amara Okonkwo", "2005-08-29", cs.id],
+    ["ethan", "Ethan Walsh", "2004-12-05", cs.id], ["hannah", "Hannah Lee", "2005-04-18", cs.id],
+    ["mohammed", "Mohammed Al-Farsi", "2005-01-23", cs.id], ["grace", "Grace Thompson", "2004-10-07", cs.id],
+    ["lucas", "Lucas Moreau", "2005-06-30", cs.id], ["isabella", "Isabella Romano", "2005-09-14", cs.id],
+    ["kwame", "Kwame Mensah", "2004-03-02", cs.id], ["chloe", "Chloe Dubois", "2005-11-19", cs.id],
+    // MBA, this year
+    ["rachel", "Rachel Goldberg", "1993-05-21", mba.id], ["arjun", "Arjun Mehta", "1991-09-08", mba.id],
+    ["fatima", "Fatima Zahra", "1995-02-14", mba.id], ["jonas", "Jonas Berg", "1990-07-26", mba.id],
+    ["emily", "Emily Carter", "1994-11-03", mba.id], ["santiago", "Santiago Ruiz", "1992-01-17", mba.id],
+    // MSc Data Science, this year
+    ["meilin", "Mei Lin Tan", "1998-04-09", ds.id], ["noah", "Noah Schmidt", "1997-12-22", ds.id],
+    ["aisha", "Aisha Bello", "1999-06-15", ds.id], ["liam", "Liam O'Connor", "1996-08-01", ds.id],
+    ["zara", "Zara Hussain", "1998-10-28", ds.id], ["viktor", "Viktor Petrov", "1995-03-12", ds.id],
+    // MBA, last year's cohort (all completed)
+    ["charlotte", "Charlotte Hughes", "1990-02-27", mba.id, previous.id], ["benjamin", "Benjamin Adeyemi", "1989-07-13", mba.id, previous.id],
+    ["sophie", "Sophie Laurent", "1991-12-09", mba.id, previous.id],
+  ];
+  for (const [key, name, dob, programmeId, yearId] of people) {
+    const email = `${name.toLowerCase().normalize("NFD").replace(/[^a-z ]/g, "").trim().replace(/\s+/g, ".")}@student.example.edu`;
+    const st = await enrol(name, email, dob, programmeId, yearId);
+    await prisma.student.update({ where: { id: st.id }, data: { passwordHash: await hashPassword(DEMO_PASSWORDS.student) } });
+    cohort[key] = st;
+  }
+  const c = (key: string) => cohort[key].id;
+
+  // Fees. CS: 3 installments (1st ~100 days ago, 2nd in ~3 weeks). MBA: 10 monthly (4 due so far).
+  // MSc DS: 4 quarterly (1st ~100 days ago, 2nd ~9 days ago). Discounts are set before any payment.
+  await assignFee(c("mohammed"), { academicYearId: current.id, discount: "2000.00", discountReason: "Widening participation bursary" }, staff.id);
+  await assignFee(c("zara"), { academicYearId: current.id, discount: "1500.00", discountReason: "Industry sponsorship (partner employer)" }, staff.id);
+  for (const k of ["oliver", "amara", "hannah", "mohammed", "isabella", "kwame", "chloe"]) await payInstalments(c(k), 1, `BT-${k.toUpperCase()}`, k === "amara" || k === "kwame" ? "CARD" : "BANK_TRANSFER");
+  const [ethan1] = await instalments(c("ethan"));
+  const ethanCheque = await recordPayment(c("ethan"), { amount: ethan1.amount.toFixed(2), receivedOn: iso(daysFromToday(-98)), reference: "CHQ-200871", method: "CHEQUE" }, staff.id);
+  await reversePayment(ethanCheque.id, { reason: "Cheque returned: account closed" }, staff.id);
+  await recordPayment(c("ethan"), { amount: ethan1.amount.toFixed(2), receivedOn: iso(daysFromToday(-92)), reference: "BT-ETHAN-1", method: "BANK_TRANSFER" }, staff.id);
+  await recordPayment(c("lucas"), { amount: "1500.00", receivedOn: iso(daysFromToday(-95)), reference: "BT-LUCAS-1", method: "BANK_TRANSFER" }, staff.id); // part of the 1st → overdue
+  // grace: nothing paid → 60+ days overdue
+  for (const k of ["rachel", "arjun", "emily"]) await payInstalments(c(k), 4, `BT-${k.toUpperCase()}`); //   up to date
+  await payInstalments(c("fatima"), 3, "BT-FATIMA"); //                                                      4th (~9 days ago) unpaid → 0–30
+  await payInstalments(c("santiago"), 2, "BT-SANTIAGO", "CARD"); //                                          3rd (~39 days ago) unpaid → 31–60
+  await payInstalments(c("jonas"), 1, "BT-JONAS"); //                                                        2nd (~70 days ago) unpaid → 60+
+  for (const k of ["meilin", "noah", "liam"]) await payInstalments(c(k), 2, `BT-${k.toUpperCase()}`); //     up to date
+  await payInstalments(c("zara"), 2, "SP-ZARA", "SPONSOR"); //                                               paid by the sponsor
+  await payInstalments(c("aisha"), 1, "BT-AISHA"); //                                                        2nd (~9 days ago) unpaid → 0–30
+  await payInstalments(c("viktor"), 1, "BT-VIKTOR"); //                                                      2nd unpaid, then withdrew
+  await payInstalments(c("charlotte"), 10, "BT-CHARLOTTE");
+  await payInstalments(c("benjamin"), 10, "BT-BENJAMIN", "CARD");
+  await payInstalments(c("sophie"), 8, "BT-SOPHIE"); //                                                      completed but 2 installments still owed
+
+  // Modules and assessments for the new programme.
+  const ds501 = await prisma.module.create({ data: { code: "DS501", title: "Machine Learning", programmeId: ds.id } });
+  const ds502 = await prisma.module.create({ data: { code: "DS502", title: "Statistical Methods", programmeId: ds.id } });
+  const mlProposal = await mk(ds501.id, "ML project proposal", at17(daysFromToday(-12)), at17(daysFromToday(-5)), "Problem, dataset and evaluation plan for your ML project. 1,500 words.");
+  await mk(ds502.id, "Regression coursework", at17(daysFromToday(14)), at17(daysFromToday(21)), "Fit and critique linear and logistic models on the provided data.");
+  const finance = await prisma.assessment.findFirstOrThrow({ where: { title: "Financial analysis" } });
+
+  // Submissions: mostly on time, a few late, some resubmitted; early hand-ins for work not yet due.
+  const sub = (k: string, assessmentId: string, uploads: [days: number, hours: number, file: string][]) =>
+    seedSubmission(c(k), assessmentId, uploads.map(([days, hours, name]) => ({ at: d(days, hours), name })));
+  for (const [k, days] of [["oliver", -22], ["amara", -24], ["ethan", -21], ["hannah", -23], ["mohammed", -21], ["grace", -20], ["lucas", -26], ["kwame", -27]] as const) {
+    await sub(k, algo.id, [[days, 10, `${k}-algorithms-report.pdf`]]);
+  }
+  await sub("oliver", dbProject.id, [[-4, 15, "oliver-library-schema.pdf"]]);
+  await sub("amara", dbProject.id, [[-7, 11, "amara-erd-v1.pdf"], [-4, 9, "amara-erd-final.pdf"]]);
+  await sub("ethan", dbProject.id, [[-2, 20, "ethan-db-project.pdf"]]); //                                    late (deadline 3 days ago)
+  await sub("hannah", dbProject.id, [[-5, 14, "hannah-db-design.pdf"]]);
+  for (const [k, days] of [["rachel", -17], ["arjun", -16], ["fatima", -18], ["jonas", -15], ["emily", -16]] as const) {
+    await sub(k, strategy.id, [[days, 11, `${k}-strategy-case.pdf`]]);
+  }
+  await sub("santiago", strategy.id, [[-14, 9, "santiago-case-study.pdf"]]); //                               late by a day
+  await sub("rachel", finance.id, [[-1, 16, "rachel-ratio-analysis.pdf"]]); //                                 early, before the deadline
+  await sub("arjun", finance.id, [[-2, 13, "arjun-financial-analysis-draft.pdf"], [-1, 9, "arjun-financial-analysis.pdf"]]);
+  for (const [k, days] of [["meilin", -14], ["noah", -13], ["aisha", -12], ["liam", -15], ["zara", -16]] as const) {
+    await sub(k, mlProposal.id, [[days, 12, `${k}-ml-proposal.pdf`]]);
+  }
+
+  // Grades across every band, then release decisions (publish guard: overdue fees need a confirm or a withhold).
+  for (const [k, a, mark] of [
+    ["oliver", algo.id, 64], ["amara", algo.id, 75], ["ethan", algo.id, 52], ["hannah", algo.id, 81], ["mohammed", algo.id, 47],
+    ["grace", algo.id, 55], ["lucas", algo.id, 61], ["isabella", algo.id, null], ["kwame", algo.id, 44],
+    ["rachel", strategy.id, 66], ["arjun", strategy.id, 73], ["fatima", strategy.id, 58], ["jonas", strategy.id, 49], ["emily", strategy.id, 35], ["santiago", strategy.id, 62],
+    ["meilin", mlProposal.id, 78], ["noah", mlProposal.id, 69], ["aisha", mlProposal.id, 57], ["liam", mlProposal.id, 71], ["zara", mlProposal.id, 88], ["viktor", mlProposal.id, null],
+  ] as const) {
+    await grade(c(k), a, mark);
+  }
+  for (const k of ["oliver", "amara", "ethan", "hannah", "mohammed", "isabella", "kwame", "rachel", "arjun", "emily", "meilin", "noah", "zara"]) {
+    await releaseResults(c(k), { action: "publish" }, staff.id);
+  }
+  await releaseResults(c("lucas"), { action: "publish", confirmOverdue: true }, staff.id); //                   part-paid; staff chose to publish
+  await releaseResults(c("santiago"), { action: "publish", confirmOverdue: true }, staff.id);
+  await releaseResults(c("grace"), { action: "withhold", reason: "FEES_OUTSTANDING", note: "Release when the first installment is paid" }, staff.id);
+  await releaseResults(c("jonas"), { action: "withhold", reason: "FEES_OUTSTANDING" }, staff.id);
+  await releaseResults(c("liam"), { action: "withhold", reason: "ACADEMIC_MISCONDUCT", note: "Similarity report under review by the module leader" }, staff.id);
+  // fatima, aisha, viktor: left as drafts ("To decide"). Newer work marked but not yet released:
+  await grade(c("amara"), dbProject.id, 68);
+  await grade(c("hannah"), dbProject.id, 77);
+
+  // Status changes last, so earlier work and payments happened while they were enrolled.
+  await changeStatus(c("kwame"), { status: "WITHDRAWN", reason: "Transferred to another university" }, staff.id);
+  await changeStatus(c("viktor"), { status: "WITHDRAWN", reason: "Moved abroad for work" }, staff.id);
+  await changeStatus(c("chloe"), { status: "DEFERRED", reason: "Family circumstances: returning next September" }, staff.id);
+  for (const k of ["charlotte", "benjamin", "sophie"]) await changeStatus(c(k), { status: "COMPLETED", reason: "Programme completed" }, staff.id);
 
   const counts = {
     students: await prisma.student.count(),

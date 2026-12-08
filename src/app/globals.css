@@ -369,6 +369,23 @@
   .sidebar-scroll[data-more-above] { --sidebar-fade-top: 28px; }
   .sidebar-scroll[data-more-below] { --sidebar-fade-bottom: 28px; }
 }
+/* Light variant (sign-in demo list, D-159): same slim bar and edge fades at every width, dark thumb on a light panel. */
+.sidebar-scroll.scroll-light::-webkit-scrollbar { width: 6px; }
+.sidebar-scroll.scroll-light::-webkit-scrollbar-button { display: none; height: 0; }
+.sidebar-scroll.scroll-light::-webkit-scrollbar-track { background: transparent; }
+.sidebar-scroll.scroll-light::-webkit-scrollbar-thumb { border-radius: 9999px; background: rgb(15 23 42 / 0.12); }
+.sidebar-scroll.scroll-light:hover::-webkit-scrollbar-thumb,
+.sidebar-scroll.scroll-light:focus-within::-webkit-scrollbar-thumb { background: rgb(15 23 42 / 0.22); }
+.sidebar-scroll.scroll-light::-webkit-scrollbar-thumb:hover { background: rgb(15 23 42 / 0.36); }
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-scroll.scroll-light { scrollbar-width: thin; scrollbar-color: rgb(15 23 42 / 0.22) transparent; }
+}
+.sidebar-scroll.scroll-light {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--sidebar-fade-top), #000 calc(100% - var(--sidebar-fade-bottom)), transparent 100%);
+  transition: --sidebar-fade-top 0.2s ease, --sidebar-fade-bottom 0.2s ease;
+}
+.sidebar-scroll.scroll-light[data-more-above] { --sidebar-fade-top: 24px; }
+.sidebar-scroll.scroll-light[data-more-below] { --sidebar-fade-bottom: 24px; }
 @property --sidebar-fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --sidebar-fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @media (prefers-reduced-motion: reduce) { .sidebar-scroll { transition: none; } }

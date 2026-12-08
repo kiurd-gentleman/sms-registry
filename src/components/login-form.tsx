@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Search, X } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { HeroBackdrop } from "@/components/hero-backdrop";
+import { SidebarScroll } from "@/components/sidebar-scroll";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-type Demo = { email: string; name: string; note: string };
+type Demo = { email: string; name: string; note: string; tag?: string };
 export type DemoAccounts = { label: string; password: string; accounts: Demo[] }[];
 
 /**
@@ -45,7 +47,7 @@ export function LoginForm({ demo }: { demo: DemoAccounts | null }) {
 
   return (
     <div className="grid min-h-svh bg-white lg:grid-cols-[minmax(0,28rem)_1fr]">
-      <aside className="relative isolate flex flex-col justify-between gap-10 overflow-hidden bg-ink px-8 py-8 text-white lg:px-10 lg:py-10">
+      <aside className="relative isolate flex flex-col justify-between gap-10 overflow-hidden bg-ink px-8 py-8 text-white lg:sticky lg:top-0 lg:h-svh lg:px-10 lg:py-10">
         <HeroBackdrop variant="panel" />
         <Brand tone="light" className="relative" />
         <div className="relative grid gap-6">
@@ -85,35 +87,110 @@ export function LoginForm({ demo }: { demo: DemoAccounts | null }) {
             </form>
 
             {demo && (
-              <section aria-labelledby="demo-heading" className="rounded-xl border bg-canvas p-4">
-                <h2 id="demo-heading" className="text-sm font-semibold">Demo accounts</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">Choose one to fill in the form.</p>
-                {demo.map((group) => (
-                  <div key={group.label} className="mt-3">
-                    <p className="px-2 text-xs font-semibold text-muted-foreground uppercase">
-                      {group.label} · password <span className="text-foreground normal-case select-all">{group.password}</span>
-                    </p>
-                    <ul className="mt-1 grid gap-0.5">
-                      {group.accounts.map((a) => (
-                        <li key={a.email}>
-                          <button
-                            type="button"
-                            onClick={() => { setEmail(a.email); setPassword(group.password); setError(null); }}
-                            className="w-full rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white"
-                          >
-                            <span className="block text-sm font-medium">{a.name}</span>
-                            <span className="block text-xs text-muted-foreground">{a.note}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </section>
+              <DemoPanel
+                demo={demo}
+                selected={email}
+                onPick={(a, password) => { setEmail(a.email); setPassword(password); setError(null); }}
+              />
             )}
           </div>
         </div>
       </main>
     </div>
+  );
+}
+
+const TAG_STYLE: Record<string, string> = {
+  Deferred: "bg-amber-100 text-amber-800",
+  Withdrawn: "bg-rose-100 text-rose-800",
+  Completed: "bg-slate-200 text-slate-700",
+};
+
+/** Demo sign-in list (DEMO_MODE only, D-159): staff as a short list, students searchable in a scroll box. */
+function DemoPanel({ demo, selected, onPick }: { demo: DemoAccounts; selected: string; onPick: (a: Demo, password: string) => void }) {
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+
+  const groups = useMemo(
+    () =>
+      demo.map((g) => ({
+        ...g,
+        shown: needle
+          ? g.accounts.filter((a) => `${a.name} ${a.email} ${a.note} ${a.tag ?? ""}`.toLowerCase().includes(needle))
+          : g.accounts,
+      })),
+    [demo, needle],
+  );
+  const staff = groups.find((g) => g.label === "Staff");
+  const students = groups.find((g) => g.label === "Students");
+
+  const row = (a: Demo, password: string) => {
+    const active = a.email.toLowerCase() === selected.trim().toLowerCase();
+    return (
+      <li key={a.email}>
+        <button
+          type="button"
+          aria-pressed={active}
+          onClick={() => onPick(a, password)}
+          className={`w-full rounded-lg px-2.5 py-2 text-left transition-colors ${active ? "bg-white shadow-xs ring-1 ring-primary/40" : "hover:bg-white"}`}
+        >
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium">{a.name}</span>
+            {a.tag && <span className={`shrink-0 rounded-full px-1.5 py-px text-[11px] font-medium ${TAG_STYLE[a.tag] ?? ""}`}>{a.tag}</span>}
+          </span>
+          {a.note && <span className="mt-0.5 block text-xs text-muted-foreground">{a.note}</span>}
+        </button>
+      </li>
+    );
+  };
+
+  return (
+    <section aria-labelledby="demo-heading" className="rounded-xl border bg-canvas p-4">
+      <h2 id="demo-heading" className="text-sm font-semibold">Demo accounts</h2>
+      <p className="mt-0.5 text-xs text-muted-foreground">Choose one to fill in the form.</p>
+
+      {staff && (
+        <div className="mt-3">
+          <p className="px-2.5 text-xs font-semibold text-muted-foreground uppercase">
+            Staff · password <span className="text-foreground normal-case select-all">{staff.password}</span>
+          </p>
+          <ul className="mt-1 grid gap-0.5">{staff.accounts.map((a) => row(a, staff.password))}</ul>
+        </div>
+      )}
+
+      {students && (
+        <div className="mt-4">
+          <p className="px-2.5 text-xs font-semibold text-muted-foreground uppercase">
+            Students · {students.accounts.length} · password <span className="text-foreground normal-case select-all">{students.password}</span>
+          </p>
+          <div className="relative mt-2">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search name or case (e.g. overdue)"
+              aria-label="Find a demo student"
+              className="h-9 bg-white pr-8 pl-8 text-sm [&::-webkit-search-cancel-button]:hidden"
+            />
+            {q && (
+              <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          {students.shown.length ? (
+            <SidebarScroll className="scroll-light mt-2 max-h-72 overflow-y-auto overscroll-contain pr-1">
+              <ul className="grid gap-0.5">{students.shown.map((a) => row(a, students.password))}</ul>
+            </SidebarScroll>
+          ) : (
+            <p className="mt-3 px-2.5 text-xs text-muted-foreground">No student matches &ldquo;{q.trim()}&rdquo;.</p>
+          )}
+          {needle && students.shown.length > 0 && (
+            <p className="mt-2 px-2.5 text-xs text-muted-foreground">{students.shown.length} of {students.accounts.length} shown</p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

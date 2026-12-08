@@ -80,6 +80,7 @@ psql -U postgres -c "CREATE ROLE sms LOGIN PASSWORD 'sms' CREATEDB;" -c "CREATE 
 
 ```bash
 cp .env.example .env              # PowerShell: Copy-Item .env.example .env  (defaults point at sms@localhost:5432)
+                                  # (npm install works without it; setup needs it: "Connection url is empty" = no .env)
 npm install                       # also generates the Prisma client
 npm run setup                     # applies migrations + loads demo data
 npm run dev                       # http://localhost:3000
@@ -159,7 +160,7 @@ Staff and students can change their own password (My profile). Not built (outsid
 
 ## Try the edge cases (seed data)
 
-Seed: 2 programmes (BSc Computer Science £9,250 in 3 installments; MBA £12,000 in 10), 4 modules, 5 assessments, 8 students, 21 ledger entries (one a reversal), graded and ungraded work.
+Seed: 3 programmes (BSc Computer Science £9,250 in 3 installments; MBA £12,000 in 10; MSc Data Science £14,500 in 4), 6 modules, 7 assessments, 33 students, 88 ledger entries (two reversals), 29 grades (published, draft, withheld) and ungraded work. The 8 students below show one edge case each; the other 25 are a realistic cohort around them (bursaries, a sponsor, part payments, every overdue bucket, withdrawals, a deferral, non-submissions, a Fail, a misconduct hold). The sign-in page notes what each one shows.
 
 | Student | What to look at |
 |---|---|
