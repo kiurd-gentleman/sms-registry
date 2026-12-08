@@ -9,7 +9,7 @@ export const AGENT_META: Record<string, { name: string; letter: string; fg: stri
 
 export const STATE_META = {
   working: { label: "Working on it", icon: "…", fg: "text-ag-accent", bg: "bg-ag-accent-soft" },
-  need: { label: "Needs your decision", icon: "!", fg: "text-ag-warn", bg: "bg-ag-warn-soft" },
+  need: { label: "Older suggestion", icon: "i", fg: "text-ag-muted", bg: "bg-ag-sunken" },
   done: { label: "Answered", icon: "✓", fg: "text-ag-ok", bg: "bg-ag-ok-soft" },
   fail: { label: "Couldn't finish", icon: "–", fg: "text-ag-bad", bg: "bg-ag-bad-soft" },
 } as const;

@@ -26,7 +26,7 @@ const PRIVACY: { lead: string; text: string }[] = [
   { lead: "Same access as staff.", text: "Agents see only what a staff account can see, and never passwords." },
   { lead: "Records leave for the AI service.", text: "To answer, the agents send the records they look up to the service chosen above (Anthropic for Claude, OpenAI for Codex). Ask about what you need, not more." },
   { lead: "Your questions are kept.", text: "Questions and answers stay in My tasks so you can open them again." },
-  { lead: "Decisions are permanent.", text: "Every approval or refusal stays in the Activity log for good." },
+  { lead: "Look-only.", text: "The agents can't change, create or delete anything in the registry, or touch files. Earlier decisions stay in the Activity log." },
 ];
 
 /** AI assistant → Settings (D-146): what you change first, then what you should know. */
@@ -70,8 +70,8 @@ export default async function SettingsPage() {
               </div>
               {/* A sentence, not a number: stacked under its label instead of squeezed to the right. */}
               <div className="py-2.5">
-                <dt className="text-ag-muted">Who can approve changes</dt>
-                <dd className="mt-0.5 font-semibold">Any staff member, with a reason</dd>
+                <dt className="text-ag-muted">What the agents can do</dt>
+                <dd className="mt-0.5 font-semibold">Look things up only. No changes, no files</dd>
               </div>
             </dl>
             <p className="mt-auto pt-3 text-[13px] text-ag-muted">Set by the server administrator.</p>

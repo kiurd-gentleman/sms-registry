@@ -1,10 +1,9 @@
 import { handle } from "@/lib/errors";
-import { readJson, ok } from "@/lib/http";
 import { requireStaff } from "@/lib/session";
-import { approveProposal, decisionSchema } from "@/server/ai/proposals";
+import { approveProposal } from "@/server/ai/proposals";
 
-/** Runs the suggested change through the normal server function, as this staff member. */
-export const POST = handle(async (req: Request, ctx: RouteContext<"/api/ai/proposals/[id]/approve">) => {
-  const staff = await requireStaff();
-  return ok(await approveProposal((await ctx.params).id, decisionSchema.parse(await readJson(req)), staff.id));
+/** Always refused (D-162): the AI assistant is look-only, so a suggested change can't be approved. 403 AI_READ_ONLY. */
+export const POST = handle(async (_req: Request, ctx: RouteContext<"/api/ai/proposals/[id]/approve">) => {
+  await requireStaff();
+  return approveProposal((await ctx.params).id);
 });

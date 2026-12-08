@@ -61,18 +61,6 @@ const proposalInclude = {
   run: { select: { id: true, question: true, staff: { select: { name: true } } } },
 } satisfies Prisma.AiProposalInclude;
 
-/** Waiting decisions are shared by all staff (anyone may decide); decided ones newest first. */
-export async function listDecisions(which: "waiting" | "decided") {
-  return prisma.aiProposal.findMany({
-    where: which === "waiting" ? { status: "PENDING" } : { status: { not: "PENDING" } },
-    include: proposalInclude,
-    orderBy: which === "waiting" ? { createdAt: "asc" } : { decidedAt: "desc" },
-    take: 100,
-  });
-}
-
-export const pendingCount = () => prisma.aiProposal.count({ where: { status: "PENDING" } });
-
 export type ActivityFilters = { q?: string; status?: string; mine?: boolean; days?: number };
 
 export async function activityLog(f: ActivityFilters, staffId: string) {
@@ -85,12 +73,12 @@ export async function activityLog(f: ActivityFilters, staffId: string) {
 
 export async function homeStats(staffId: string) {
   const since = new Date(Date.now() - 86_400_000);
-  const [answered, waiting, approved] = await Promise.all([
+  const [asked, answered, working] = await Promise.all([
+    prisma.aiRun.count({ where: { staffId, createdAt: { gte: since } } }),
     prisma.aiRun.count({ where: { staffId, status: "DONE", createdAt: { gte: since } } }),
-    pendingCount(),
-    prisma.aiProposal.count({ where: { status: "APPROVED", decidedAt: { gte: since } } }),
+    prisma.aiRun.count({ where: { staffId, status: "RUNNING", createdAt: { gte: since } } }),
   ]);
-  return { answered, waiting, approved };
+  return { asked, answered, working };
 }
 
 /** Tasks each agent helped with in the last 24 hours (Agents page). */

@@ -10,7 +10,6 @@ export const metadata = { title: "My tasks" };
 
 const TABS: { id: string; label: string; match: (s: TaskState) => boolean }[] = [
   { id: "all", label: "All", match: () => true },
-  { id: "need", label: "Needs your decision", match: (s) => s === "need" },
   { id: "done", label: "Answered", match: (s) => s === "done" },
   { id: "fail", label: "Couldn't finish", match: (s) => s === "fail" },
 ];

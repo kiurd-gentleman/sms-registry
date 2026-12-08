@@ -10,77 +10,52 @@ export type DecisionView = {
   undo: string;
 };
 
-/** One suggested change. Review opens the decision step (D-085): Now → After, can it be undone, required reason. */
-export function DecisionCard({ d, startOpen = false }: { d: DecisionView; startOpen?: boolean }) {
+/**
+ * A change an agent suggested BEFORE the assistant became look-only (D-162). It can't be approved any more (the server
+ * refuses); staff can only dismiss it, and make the change themselves on the registry page if it's still needed.
+ */
+export function DecisionCard({ d }: { d: DecisionView }) {
   const router = useRouter();
-  const [open, setOpen] = useState(startOpen);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ ok: boolean; text: string } | null>(null);
+  const [done, setDone] = useState(false);
 
-  async function decide(kind: "approve" | "reject") {
-    if (kind === "approve" && reason.trim().length < 3) { setError("Say why in a few words before approving."); return; }
-    setBusy(kind);
+  async function dismiss() {
+    setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/ai/proposals/${d.id}/${kind}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: reason.trim() || undefined }) });
+      const res = await fetch(`/api/ai/proposals/${d.id}/reject`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "Dismissed: the assistant is look-only" }) });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error?.fields?.reason ?? body.error?.message ?? "Couldn't save your decision.");
-      if (kind === "reject") setDone({ ok: true, text: "Nothing was changed." });
-      else if (body.status === "FAILED") setDone({ ok: false, text: `The registry stopped this change: ${body.resultMessage}` });
-      else setDone({ ok: true, text: "Approved and saved." });
+      if (!res.ok) throw new Error(body.error?.message ?? "Couldn't dismiss it.");
+      setDone(true);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save your decision.");
+      setError(e instanceof Error ? e.message : "Couldn't dismiss it.");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
   return (
     <article className="rounded-[14px] border border-ag-line bg-ag-surface p-5">
       <div className="flex flex-wrap items-start gap-3">
-        <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ag-warn-soft text-[13px] font-bold text-ag-warn">!</span>
+        <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ag-sunken text-[13px] font-bold text-ag-muted">i</span>
         <div className="min-w-0 flex-[1_1_320px]">
           <h3 className="text-[16px] font-semibold">{d.summary}</h3>
           <p className="mt-1 text-[14px] text-ag-muted">{d.why}</p>
           <p className="mt-1.5 text-[13px] text-ag-muted">
-            Suggested by the {d.agentName} agent · {d.age}
-            {d.askedBy && <> · asked by {d.askedBy}</>}
+            Suggested earlier by the {d.agentName} agent · {d.age}
+            {d.student && <> · <Link href={`/staff/students/${d.student.id}`} className="text-ag-accent no-underline">{d.student.fullName}</Link></>}
             {d.runId && <> · <Link href={`/staff/ai/tasks/${d.runId}`} className="text-ag-accent no-underline">Open the task</Link></>}
           </p>
+          <p className="mt-2 text-[14px]">The assistant now only looks things up, so this can&apos;t be approved here. If it&apos;s still needed, make the change yourself on the registry page.</p>
         </div>
-        {!open && !done && <button type="button" onClick={() => setOpen(true)} className="inline-flex h-10 items-center rounded-lg bg-ag-accent px-4 text-[14px] font-semibold text-ag-on-accent">Review</button>}
+        {!done && (
+          <button type="button" disabled={busy} onClick={dismiss} className="inline-flex h-10 items-center rounded-lg border border-ag-line2 px-4 text-[14px] text-ag-text hover:bg-ag-sunken disabled:opacity-50">{busy ? "Dismissing…" : "Dismiss"}</button>
+        )}
       </div>
-
-      {open && !done && (
-        <div className="mt-4 flex flex-col gap-4 border-t border-ag-line pt-4">
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
-            <div className="rounded-lg bg-ag-sunken px-4 py-3"><div className="text-[12px] text-ag-muted">Now</div><div className="font-medium">{d.before ?? "—"}</div></div>
-            <span aria-hidden className="text-center text-ag-muted">→</span>
-            <div className="rounded-lg border-2 border-ag-accent px-4 py-3"><div className="text-[12px] text-ag-muted">After you approve</div><div className="font-semibold">{d.after ?? "—"}</div></div>
-          </div>
-          <dl className="grid gap-x-4 gap-y-1 text-[14px] sm:grid-cols-[160px_1fr]">
-            <dt className="text-ag-muted">Who is affected</dt>
-            <dd>{d.student ? <Link href={`/staff/students/${d.student.id}`} className="text-ag-accent no-underline">{d.student.fullName} ({d.student.studentNumber})</Link> : "—"}</dd>
-            <dt className="text-ag-muted">Can it be undone?</dt><dd>{d.undo}</dd>
-            {d.question && <><dt className="text-ag-muted">From the question</dt><dd>“{d.question}”</dd></>}
-          </dl>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`r-${d.id}`} className="text-[14px] font-medium">Why are you deciding this way? <span className="font-normal text-ag-muted">(required to approve, saved in the Activity log)</span></label>
-            <input id={`r-${d.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="e.g. Checked the bank statement" className="h-11 rounded-lg border border-ag-line2 bg-ag-surface px-3 text-[14px] text-ag-text placeholder:text-ag-muted" />
-          </div>
-          {error && <p role="alert" className="text-[14px] text-ag-bad">{error}</p>}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!!busy} onClick={() => decide("approve")} className="inline-flex h-11 items-center rounded-lg bg-ag-accent px-5 text-[15px] font-semibold text-ag-on-accent disabled:opacity-50">{busy === "approve" ? "Saving…" : "Approve change"}</button>
-            <button type="button" disabled={!!busy} onClick={() => decide("reject")} className="inline-flex h-11 items-center rounded-lg border border-ag-line2 px-4 text-[15px] text-ag-text hover:bg-ag-sunken disabled:opacity-50">{busy === "reject" ? "Saving…" : "Don't change"}</button>
-            <button type="button" disabled={!!busy} onClick={() => setOpen(false)} className="inline-flex h-11 items-center px-3 text-[14px] text-ag-muted hover:text-ag-text">Decide later</button>
-          </div>
-        </div>
-      )}
-
-      {done && <p role="status" className={`mt-4 border-t border-ag-line pt-4 text-[14px] font-medium ${done.ok ? "text-ag-ok" : "text-ag-bad"}`}>{done.text}</p>}
+      {error && <p role="alert" className="mt-3 text-[14px] text-ag-bad">{error}</p>}
+      {done && <p role="status" className="mt-4 border-t border-ag-line pt-4 text-[14px] font-medium text-ag-ok">Dismissed. Nothing was changed.</p>}
     </article>
   );
 }

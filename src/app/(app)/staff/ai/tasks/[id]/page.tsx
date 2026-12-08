@@ -17,7 +17,7 @@ export const metadata = { title: "Task" };
 
 const BANNER = {
   working: { title: "The agents are working on it", text: "This usually takes under a minute. You can leave this page; the answer will be in My tasks.", cls: "border-ag-accent bg-ag-accent-soft" },
-  need: { title: "Answered. A change needs your decision", text: "Read the answer, then review the suggested change below. Nothing has changed yet.", cls: "border-ag-warn bg-ag-warn-soft" },
+  need: { title: "Answered", text: "This task has an older suggested change below. The assistant is look-only now, so it can only be dismissed.", cls: "border-ag-ok bg-ag-ok-soft" },
   done: { title: "All done", text: "Here's what the agents found.", cls: "border-ag-ok bg-ag-ok-soft" },
   fail: { title: "Couldn't finish this one", text: "", cls: "border-ag-bad bg-ag-bad-soft" },
 } as const;
@@ -89,8 +89,8 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
 
             {pending.length > 0 && (
               <section aria-labelledby="sug-h" className="flex flex-col gap-3">
-                <h2 id="sug-h" className="text-[19px] font-semibold">Suggested change{pending.length > 1 ? "s" : ""}: your decision</h2>
-                {pending.map((p) => <DecisionCard key={p.id} d={toDecisionView(p, false)} startOpen={pending.length === 1} />)}
+                <h2 id="sug-h" className="text-[19px] font-semibold">Older suggested change{pending.length > 1 ? "s" : ""}</h2>
+                {pending.map((p) => <DecisionCard key={p.id} d={toDecisionView(p, false)} />)}
               </section>
             )}
 
@@ -147,7 +147,7 @@ export default async function TaskPage({ params }: PageProps<"/staff/ai/tasks/[i
               <h2 className="font-semibold">Good to know</h2>
               <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-ag-muted">
                 <li>Answers come from the registry as it is right now.</li>
-                <li>A suggested change only happens if someone approves it.</li>
+                <li>The agents only look things up: nothing in the registry changes.</li>
                 <li>Every decision goes in the <Link href="/staff/ai/activity" className="text-ag-accent no-underline">Activity log</Link>.</li>
               </ul>
             </section>

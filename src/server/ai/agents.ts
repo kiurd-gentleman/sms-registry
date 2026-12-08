@@ -8,10 +8,10 @@ import { getStudent, listStudentsPage } from "@/server/students";
 import { feesOverview, getStudentAccount, overdueReport } from "@/server/fees";
 import { listAssessmentsForStaff } from "@/server/assessments";
 import { gradebook, resultsOverview } from "@/server/results";
-import { storeProposal, type AgentId } from "./proposals";
+import type { AgentId } from "./proposals";
 
-// Specialist agents (D-082). Each gets only its own area's tools. Lookups wrap existing read functions;
-// propose_* tools only store a proposal (see proposals.ts). Tool results are trimmed JSON.
+// Specialist agents (D-082). Each gets only its own area's tools. LOOK-ONLY (D-162): every tool wraps an existing
+// read function; there is no tool that changes, creates or deletes anything. Tool results are trimmed JSON.
 
 export type StepLogger = (agent: AgentId, kind: "handoff" | "lookup" | "finding" | "proposal" | "error", text: string) => Promise<void>;
 export type ToolCtx = { runId: string; log: StepLogger };
@@ -40,7 +40,6 @@ function lookup<S extends z.ZodObject>(ctx: ToolCtx, agent: AgentId, def: { name
 }
 
 const studentId = z.uuid().describe("The student's id (uuid) from find_students");
-const why = z.string().min(5).max(600).describe("One or two plain sentences for staff: why this change is suggested, with the facts you found");
 
 function findStudents(ctx: ToolCtx, agent: AgentId) {
   return lookup(ctx, agent, {
@@ -73,12 +72,6 @@ function studentsAgent(ctx: ToolCtx): AgentTool[] {
       name: "get_student", description: "Full record for one student (programme, year, status and reason, dates).",
       schema: z.object({ studentId }), plain: () => "Opened a student record", run: (i) => getStudent(i.studentId),
     }),
-    agentTool({
-      name: "propose_status_change",
-      description: "Suggest changing a student's enrolment status. Nothing changes until a staff member approves. Allowed: Enrolled→Deferred/Withdrawn/Completed, Deferred→Enrolled/Withdrawn. Deferred and Withdrawn need a reason.",
-      schema: z.object({ studentId, status: z.enum(["ENROLLED", "DEFERRED", "WITHDRAWN", "COMPLETED"]), reason: z.string().max(500).optional().describe("Reason stored on the student"), why }),
-      run: async (i) => propose(ctx, a, "change_status", { studentId: i.studentId, change: { status: i.status, reason: i.reason } }, i.why),
-    }),
   ];
 }
 
@@ -105,15 +98,6 @@ function feesAgent(ctx: ToolCtx): AgentTool[] {
     lookup(ctx, a, {
       name: "fees_overview", description: "Prices per programme and year, and how many students are charged, on an outdated price, or have no fee.",
       schema: z.object({}), plain: () => "Checked programme prices", run: () => feesOverview(),
-    }),
-    agentTool({
-      name: "propose_payment",
-      description: "Suggest recording a payment the student has made (only when staff told you it was received). Never more than the student owes. Nothing is saved until a staff member approves.",
-      schema: z.object({
-        studentId, amount: z.string().regex(/^\d+(\.\d{1,2})?$/).describe("e.g. 1250.00"), receivedOn: z.string().describe("YYYY-MM-DD, not in the future"),
-        reference: z.string().min(3).max(64), method: z.enum(["BANK_TRANSFER", "CARD", "CASH", "CHEQUE", "SPONSOR", "OTHER"]).optional(), note: z.string().max(500).optional(), why,
-      }),
-      run: async ({ studentId: sid, why: w, ...payment }) => propose(ctx, a, "record_payment", { studentId: sid, payment }, w),
     }),
   ];
 }
@@ -162,32 +146,13 @@ function resultsAgent(ctx: ToolCtx): AgentTool[] {
       name: "results_overview", description: "Per student with grades: draft, published and withheld counts, withheld reason, and whether they have overdue fees.",
       schema: z.object({}), plain: () => "Checked results", run: () => resultsOverview(),
     }),
-    agentTool({
-      name: "propose_results_release",
-      description: "Suggest publishing or withholding ALL of one student's results that are ready. Withholding needs a reason. Publishing to a student with overdue fees is refused unless staff confirm, so suggest withholding (FEES_OUTSTANDING) instead. Never changes a mark.",
-      schema: z.object({
-        studentId, action: z.enum(["publish", "withhold"]),
-        reason: z.enum(["FEES_OUTSTANDING", "ACADEMIC_MISCONDUCT", "MITIGATING_CIRCUMSTANCES", "ADMINISTRATIVE", "OTHER"]).optional(), note: z.string().max(500).optional(), why,
-      }),
-      run: async ({ studentId: sid, why: w, ...release }) => propose(ctx, a, "release_results", { studentId: sid, release }, w),
-    }),
   ];
-}
-
-async function propose(ctx: ToolCtx, agent: AgentId, action: Parameters<typeof storeProposal>[2], params: unknown, w: string) {
-  try {
-    const p = await storeProposal(ctx.runId, agent, action, params, w);
-    if (!p.duplicate) await ctx.log(agent, "proposal", `Suggested: ${p.summary}`);
-    return `Stored for staff approval: ${p.summary}. It has NOT happened yet; tell staff it is waiting for their decision.`;
-  } catch (e) {
-    return `Could not suggest this: ${toErrorResponse(e).body.error.message}`;
-  }
 }
 
 export const SPECIALISTS = {
   students: { name: "Students", tools: studentsAgent, area: "who is enrolled, on which programme and year, and enrolment status (enrolled, deferred, withdrawn, completed)" },
   fees: { name: "Fees", tools: feesAgent, area: "what students owe, payments, instalments, overdue fees and programme prices" },
-  assessments: { name: "Assessments", tools: assessmentsAgent, area: "assessments, deadlines, who handed in, late or missing work. Looks only, never suggests changes" },
+  assessments: { name: "Assessments", tools: assessmentsAgent, area: "assessments, deadlines, who handed in, late or missing work" },
   results: { name: "Results", tools: resultsAgent, area: "grades, what is published or withheld, results ready to publish" },
 } as const;
 export type SpecialistId = keyof typeof SPECIALISTS;

@@ -4,7 +4,7 @@ import type { AgentTool } from "./engine";
 /*
  * Tool bridge for Codex (D-144). Claude runs the registry tools in-process; the Codex CLI is a separate program and
  * can only reach tools over MCP. For each agent run we open a short-lived session: a random 256-bit bearer token
- * that maps to exactly that run's tools (the same read-only lookups / proposal tools the Claude agents get). The
+ * that maps to exactly that run's tools (the same read-only lookups the Claude agents get; D-162: no write tools). The
  * Codex process gets the token in its env and calls /api/ai/mcp with it. Unknown or expired token → 401.
  * Kept on globalThis so Next's dev reloads don't lose open sessions.
  */

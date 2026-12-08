@@ -2,6 +2,7 @@
 _Overwrite, don't append. Last update: 2026-12-08._
 
 ## Status: core brief implemented and verified ✅
+- **AI assistant look-only (D-162)**, uncommitted: no write/propose tools, approve → 403, prompts refuse change/file commands, UI copy + no "Needs my decision". Typecheck/lint clean, agentic tests 12/12, live-tested on :3005. Note: :3000 is the user's fresh clone (`D:\personal\sms-registry`), whose `npm run setup` reseeded the shared `sms` DB with the old 8 students.
 - **README manual run rewritten (D-161)** + **fresh-clone install fix (D-160)**, uncommitted: `npm install` no longer fails without `.env` (postinstall `prisma generate`). Verified with no env/no `.env`.
 - **Sign-in demo list (D-159)**, uncommitted: searchable, scrolling student list with status tags + notes for all 33; sticky left panel. Typecheck/lint clean; headless 1600×900 + 390 screenshot-checked.
 - **Realistic seed cohort (D-158)**, uncommitted: `prisma/seed.ts` +MSc Data Science, +25 students with fees, reversals, withdrawals, deferral, grades/releases; sign-in notes (`lib/demo.ts`); README seed line. Verified on throwaway `sms_check` (fullcheck: all pages 200, fees recomputed, 29 bands, marksheets) then **local `sms` reseeded** (33 students; earlier hand-added students and e2e fixtures gone), `sms_check` dropped. Next: commit + push when the user asks.

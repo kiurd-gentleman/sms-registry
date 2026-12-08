@@ -140,7 +140,7 @@ Open **http://localhost:3000** → **Sign in** → pick any account from the **D
 |---|---|
 | `npm run setup` | `prisma migrate deploy` + seed |
 | `npm run db:seed` | Wipes and re-seeds the demo data (dates are relative to today, so overdue and late examples always work) |
-| `npm test` | 91 business-rule, sign-in and database-guard tests (needs a seeded DB) |
+| `npm test` | 84 business-rule, sign-in, database-guard and AI-safety tests (needs a seeded DB) |
 | `npm run test:api` | 42 **API tests over real HTTP** against the running app: sign-in and lockout, 401/403 for every role, validation errors, overpayment, duplicates, stale grades, fake PDF, late resubmission, published-only marksheet, grade bands. They create their own programme and students, so seeded records aren't needed or changed |
 | `npm run test:e2e` | 5 **browser journeys** in Chromium (Playwright): enrol a student, take a payment, hand in on time and late, grade and publish, staff pages refused to students. First time: `npx playwright install chromium` |
 | `npm run typecheck` / `npm run lint` / `npm run build` | Quality checks |

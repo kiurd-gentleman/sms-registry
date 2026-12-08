@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { PendingNavProvider } from "@/components/pending-nav";
 import { SidebarScroll } from "@/components/sidebar-scroll";
-import { Sparkles } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { AppNav, type NavItem } from "@/components/app-nav";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -17,10 +16,10 @@ const initials = (name: string) =>
 
 /**
  * Staff frame (D-103, refines D-055): dark navy sidebar with icon navigation and counts on large screens,
- * an AI assistant card when suggestions wait, and the signed-in user at the foot. Below `lg` the sidebar
+ * and the signed-in user at the foot. Below `lg` the sidebar
  * becomes a navy top bar with a scrolling nav row. Content sits on the grey canvas.
  */
-export function StaffShell({ nav, aiNav = [], user, aiWaiting = 0, children }: Props & { aiNav?: NavItem[]; aiWaiting?: number }) {
+export function StaffShell({ nav, aiNav = [], user, children }: Props & { aiNav?: NavItem[] }) {
   return (
     <div data-panel="staff" className="flex flex-1 flex-col bg-background lg:flex-row">
       <aside className="bg-navy text-white print:hidden lg:sticky lg:top-0 lg:flex lg:h-svh lg:w-64 lg:shrink-0 lg:flex-col">
@@ -44,15 +43,6 @@ export function StaffShell({ nav, aiNav = [], user, aiWaiting = 0, children }: P
               {/* D-118: the assistant gets its own section under the workspace menu. */}
               <p className="mx-3 mb-2 hidden text-[11px] font-bold tracking-[0.08em] text-[#6b7c97] uppercase lg:block">Assistant</p>
               <AppNav items={aiNav} variant="sidebar" />
-            </div>
-          )}
-          {aiWaiting > 0 && (
-            <div className="mx-1 mt-5 hidden rounded-xl border border-sky/25 bg-[#16264a] p-4 lg:block">
-              <p className="flex items-center gap-2 text-sm font-bold"><Sparkles className="size-4 text-sky" aria-hidden />AI assistant</p>
-              <p className="mt-1.5 mb-3 text-xs leading-relaxed text-[#afc3ff]">
-                {aiWaiting} {aiWaiting === 1 ? "suggestion waits" : "suggestions wait"} for your decision. Nothing changes unless you approve.
-              </p>
-              <Link href="/staff/ai/decisions" className="inline-flex h-8 items-center rounded-md bg-registry px-3 text-xs font-bold text-white transition-colors hover:bg-registry-deep">Review</Link>
             </div>
           )}
         </SidebarScroll>
