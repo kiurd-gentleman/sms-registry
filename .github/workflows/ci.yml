@@ -39,8 +39,8 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       API_BASE_URL: http://localhost:3000
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -70,7 +70,7 @@ jobs:
       - name: App log and browser report on failure
         if: failure()
         run: tail -n 200 app.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: failure()
         with:
           name: playwright-report
@@ -87,15 +87,15 @@ jobs:
       run:
         working-directory: studio
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: studio/package-lock.json
       - name: Install
         run: npm ci
-      - name: Type check
-        run: npx tsc --noEmit
+      - name: Type check (generates Next's route types first, as on a dev machine)
+        run: npm run typecheck
       - name: Guardrail tests
         run: npm test
