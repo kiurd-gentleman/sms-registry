@@ -49,7 +49,8 @@ test("2. staff record a payment; the balance and the overdue amount update", asy
   if (await date.count()) await date.fill(today());
   await page.locator('input[name="reference"]').press("Enter");
 
-  await expect(page.getByText("Paid in full")).toBeVisible();
+  // Exact: the closing payment dialog briefly also says "From …. Paid in full." (two matches → flaky strict-mode failure).
+  await expect(page.getByText("Paid in full", { exact: true })).toBeVisible();
   await expect(page.getByText("Overdue fees")).toHaveCount(0);
 });
 
