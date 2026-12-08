@@ -1,5 +1,7 @@
 # SMS Registry
 
+[![CI](https://github.com/kiurd-gentleman/sms-registry/actions/workflows/ci.yml/badge.svg)](https://github.com/kiurd-gentleman/sms-registry/actions/workflows/ci.yml)
+
 Registry module for a Student Management System: enrolment, fees, coursework submissions and results.
 Next.js 16 (App Router) · PostgreSQL · Prisma 7 · Tailwind 4 + shadcn/ui · zod.
 
@@ -102,8 +104,12 @@ For a production build instead of dev mode: `npm run build && npm start`.
 |---|---|
 | `npm run setup` | `prisma migrate deploy` + seed |
 | `npm run db:seed` | Wipes and re-seeds the demo data (dates are relative to today, so overdue and late examples always work) |
-| `npm test` | Business-rule, sign-in and database-guard tests (needs a seeded DB) |
+| `npm test` | 91 business-rule, sign-in and database-guard tests (needs a seeded DB) |
+| `npm run test:api` | 41 **API tests over real HTTP** against the running app: sign-in and lockout, 401/403 for every role, validation errors, overpayment, duplicates, stale grades, fake PDF, late resubmission, published-only marksheet, grade bands. They create their own programme and students, so seeded records aren't needed or changed |
+| `npm run test:e2e` | 5 **browser journeys** in Chromium (Playwright): enrol a student, take a payment, hand in on time and late, grade and publish, staff pages refused to students. First time: `npx playwright install chromium` |
 | `npm run typecheck` / `npm run lint` / `npm run build` | Quality checks |
+
+`test:api` and `test:e2e` need the app running (`npm run dev`, or Docker); set `API_BASE_URL` / `E2E_BASE_URL` for another address. They add clearly named "API Test …" records; `npm run db:seed` resets the database. **CI** (`.github/workflows/ci.yml`) runs all of it on every push against a fresh database: type check, lint, unit tests, production build, then the API and browser tests against the running build, plus Dev Studio's guardrail tests.
 
 ### Environment variables
 
@@ -271,4 +277,4 @@ I used Claude Code (Opus 5.5) as a pair programmer throughout, and a Fable 5.2 s
 
 - Adding sign-in surfaced three risks, all fixed: Prisma returns every column by default, so password hashes would have appeared in student API responses; Prisma's generated migration tried to drop the two search indexes created in raw SQL; and the public home page would have shown a real student's fees and marks.
 
-**How I checked AI work:** the schema was validated by migrating a real database; `npm test` probes the database guards with raw SQL; an end-to-end script exercised about 55 edge cases over HTTP (a forged session cookie, the sign-in lockout, duplicate email in a different case, stale grade versions, a fake PDF, late resubmission, cross-student access, …).
+**How I checked AI work:** the schema was validated by migrating a real database; `npm test` probes the database guards with raw SQL; 41 API tests in `tests/api/` exercise the routes over real HTTP (a forged session cookie, the sign-in lockout, duplicate email in a different case, stale grade versions, a fake PDF, late resubmission, cross-student access, …) and 5 Playwright journeys in `e2e/` drive the real screens; CI runs both on every push.

@@ -15,6 +15,11 @@ next-env.d.ts
 # not part of the app image
 studio
 tests
+e2e
+playwright-report
+test-results
+playwright.config.ts
+.github
 docs
 .idea
 .claude

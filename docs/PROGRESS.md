@@ -2,6 +2,7 @@
 _Overwrite, don't append. Last update: 2026-12-08._
 
 ## Status: core brief implemented and verified ✅
+- **API tests + browser tests + CI (D-149)**, uncommitted. Local: unit 91/91, API 41/41, e2e 5/5 (3 consecutive runs), lint/typecheck clean. CI workflow written, **not yet run on GitHub** (needs a push). Next: push, watch the first CI run; README AI section rewrite.
 - **Dev Studio Connection redesign + Codex build agents (D-148)**, uncommitted (with D-144–D-147). Studio tests 23/23 (new guard tests on a real git repo), app tests 91/91. Live on Windows: bad values refused, fake Codex key → rejected by OpenAI, restored to Claude (OK). Screenshots 1440 + 390.
 - **Search/filter in-app + table loader (D-148, D-149)**, committed: 6 filter forms + pagination + AI task tabs go through one transition (`components/pending-nav.tsx`); tables/lists show a "Loading…" overlay meanwhile. Typecheck/lint clean; headless Chrome at 2 s latency: search, filter, page 2 on Students show the loader, gone after, no reload (screenshot-checked). Other pages not clicked (same components); student portal not opened.
 - **AI Settings page redesign (D-146 Connection, D-147 page order/cards)**, uncommitted (with D-144/D-145 Codex work). Screenshots 1440 + 390 checked; typecheck/lint/detector clean. User now runs the app manually (local node :3000 + local Postgres); Docker containers are down, volumes kept.

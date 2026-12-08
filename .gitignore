@@ -64,3 +64,9 @@ next-env.d.ts
 /studio/.data/
 /studio/next-env.d.ts
 /.studio/
+
+# Playwright browser tests (D-149): reports and failure traces
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
