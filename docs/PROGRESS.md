@@ -2,6 +2,7 @@
 _Overwrite, don't append. Last update: 2026-12-08._
 
 ## Status: core brief implemented and verified ✅
+- **README: full install/run guide (D-164) + AI features section (D-163)**, uncommitted: assistant (look-only) + Dev Studio (what it is, how to run manually/Docker, guardrails, tests 23/23).
 - **AI assistant look-only (D-162)**, uncommitted: no write/propose tools, approve → 403, prompts refuse change/file commands, UI copy + no "Needs my decision". Typecheck/lint clean, agentic tests 12/12, live-tested on :3005. Note: :3000 is the user's fresh clone (`D:\personal\sms-registry`), whose `npm run setup` reseeded the shared `sms` DB with the old 8 students.
 - **README manual run rewritten (D-161)** + **fresh-clone install fix (D-160)**, uncommitted: `npm install` no longer fails without `.env` (postinstall `prisma generate`). Verified with no env/no `.env`.
 - **Sign-in demo list (D-159)**, uncommitted: searchable, scrolling student list with status tags + notes for all 33; sticky left panel. Typecheck/lint clean; headless 1600×900 + 390 screenshot-checked.

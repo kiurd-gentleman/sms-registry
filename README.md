@@ -13,12 +13,31 @@ Staff and students sign in on **one page** (`/login`: just email and password, n
 
 ## Run it
 
-Two options. Both end at **http://localhost:3000** with the demo data loaded (sign-in details under *Sign-in and security*).
+There are three parts. Only the first is needed to use and review the registry:
+
+| Part | What it is | Where | Needs |
+|---|---|---|---|
+| **SMS Registry** | The app: staff panel + student portal, with demo data | http://localhost:3000 | Option A **or** B below |
+| **AI assistant** (optional) | Staff ask questions in plain words inside the app; look-only | AI assistant in the staff menu | Claude or Codex access, see [Set up the AI features](#set-up-the-ai-features-optional) |
+| **Dev Studio** (optional) | Developer panel where AI agents build code changes on their own branch | http://127.0.0.1:4100 | Docker (Option A starts it), or the manual steps in [Set up the AI features](#set-up-the-ai-features-optional) |
+
+**What you need installed**
+
+| Tool | For | Check |
+|---|---|---|
+| **Git** | Getting the code; Dev Studio's branches | `git --version` |
+| **Docker Desktop** (Option A) | Runs the database, app and Dev Studio for you | `docker compose version` |
+| **Node.js 20.19+** and **PostgreSQL 14+** (Option B) | Running it yourself | `node -v`, `psql --version` |
+| **Claude Code** (optional) | AI features with a Claude subscription: `npm install -g @anthropic-ai/claude-code`, then run `claude` once and sign in | `claude --version` |
+
+**Get the code**
 
 ```bash
 git clone https://github.com/kiurd-gentleman/sms-registry.git
 cd sms-registry
 ```
+
+Then pick **Option A** (Docker, everything in one command) or **Option B** (Node + PostgreSQL on your machine). Both end at **http://localhost:3000** with the demo data loaded.
 
 ### Option A: Docker, one command (app + Dev Studio + database)
 
@@ -119,7 +138,83 @@ Open **http://localhost:3000** → **Sign in** → pick any account from the **D
 
 **Later:** `npm run db:seed` resets to fresh demo data. After pulling new code: `npm install`, then `npx prisma migrate deploy` (keeps your data). Production build instead of dev mode: `npm run build` then `npm start`.
 
+**Optional next:** the AI assistant and Dev Studio, see [Set up the AI features](#set-up-the-ai-features-optional).
+
 (Prisma's PGlite server `npx prisma dev` also works instead of PostgreSQL: use the URL it prints, plus `SHADOW_DATABASE_URL` on its second port and `DB_POOL_MAX=1`. It doesn't survive a reboot.)
+
+### Set up the AI features (optional)
+
+The registry works fully without these. Each needs **one** way to reach an AI model.
+
+#### 1. Choose how to connect (one of these)
+
+| Connection | What you need | Good for |
+|---|---|---|
+| **Claude Code** (your Claude subscription) | Install Claude Code: `npm install -g @anthropic-ai/claude-code`, then run `claude` once and sign in. Docker: also run `claude setup-token` and put the result in `.env` as `CLAUDE_CODE_OAUTH_TOKEN="…"` | Running on your own machine |
+| **Anthropic API key** | A key from console.anthropic.com (`sk-ant-api…`) | Any setup; pay per use |
+| **OpenAI Codex** | An OpenAI API key, or a Codex access token (ChatGPT plan) | If you prefer OpenAI |
+
+#### 2. AI assistant (inside the app)
+
+1. Start the app (Option A or B) and sign in as staff: `registry@example.edu` / `password`.
+2. Open **AI assistant → Settings** in the side menu.
+3. Choose the connection: **Claude Code**, **API key** (paste it, it's stored encrypted), or **Codex** (paste the key or token; written to `.env`). Press **Test connection**: it should say OK.
+4. Go to **AI assistant → Ask** and try an example, e.g. *"Who is more than 30 days late on fees?"*. The answer appears in a few seconds to a minute; **My tasks** keeps every question.
+
+It only looks things up: asked to change a record or touch a file, it says so and points to the right page. To switch it off: `AI_ENABLED="false"` in `.env`.
+
+#### 3. Dev Studio
+
+**With Docker (Option A):** it's already running at http://127.0.0.1:4100. In `.env` set `GIT_USER_NAME`, `GIT_USER_EMAIL` and Claude access (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`), then `docker compose up -d` again. Its test database is created for you. Continue at step 6 below.
+
+**Manually (Option B done first, from the project folder):**
+
+1. **Git identity** (Studio commits each build on its own branch). Skip if `git config user.name` already prints a name:
+   ```bash
+   git config user.name "Your Name"
+   git config user.email "you@example.com"
+   ```
+2. **Install Dev Studio's packages** (once):
+   ```bash
+   npm --prefix studio install
+   ```
+3. **Create its throwaway test database** (builds run the tests against it; never use the real `sms` database). Create it once:
+   ```bash
+   psql -U postgres -c "CREATE DATABASE sms_studio_test OWNER sms;"
+   ```
+   (With the Docker database from step 1 (a): `docker compose exec db psql -U sms -d sms -c "CREATE DATABASE sms_studio_test;"`.)
+4. **Give it the tables and demo data:**
+   ```bash
+   # macOS / Linux / Git Bash
+   DATABASE_URL="postgresql://sms:sms@localhost:5432/sms_studio_test?schema=public" npx prisma migrate deploy
+   DATABASE_URL="postgresql://sms:sms@localhost:5432/sms_studio_test?schema=public" npx prisma db seed
+   ```
+   ```powershell
+   # Windows PowerShell
+   $env:DATABASE_URL="postgresql://sms:sms@localhost:5432/sms_studio_test?schema=public"
+   npx prisma migrate deploy
+   npx prisma db seed
+   Remove-Item Env:DATABASE_URL
+   ```
+5. **Tell Studio about it:** create `studio/.env.local` with:
+   ```
+   STUDIO_TEST_DATABASE_URL="postgresql://sms:sms@localhost:5432/sms_studio_test?schema=public"
+   ```
+   (Optional: `ANTHROPIC_API_KEY="sk-ant-api…"` here too, instead of saving a key in Studio's Settings.) Without a test database Studio still works, but database tests are skipped and builds can't create migrations.
+6. **Start it** from the project folder, and open **http://127.0.0.1:4100** (only `localhost`/`127.0.0.1` work; other addresses get 403):
+   ```bash
+   npm run studio
+   ```
+7. **Connect it:** Dev Studio → **Settings → Connection**: choose Claude Code, an API key, or OpenAI Codex, then **Test connection**.
+8. **Your first build:**
+   1. Make sure your work is committed: builds start from the last commit of `main`, and merging needs a clean `main`.
+   2. **New build** → describe the change in plain words (e.g. *"Add a phone number to the student form"*), choose the areas, and say what "done" means.
+   3. The Planner writes a plan → read it and **Approve plan** (or ask for changes).
+   4. Coder → Tester → Docs → Review run on their own branch (`studio/<name>`, folder `../sms-wt/<name>`). Watch the activity; you can message the agents or stop the build.
+   5. **Review & merge:** read the checks, summary and diff, tick **I have read**, then **Merge** (squashes into `main`).
+   6. Studio never pushes: run `git push` yourself when you're happy.
+
+Limits per build (in `.devstudio.json`): 45 minutes of agent work, $6, 3 fix attempts; a build pauses and asks when it reaches one. Dev Studio's own tests: `npm --prefix studio test`.
 
 ### Common problems
 
@@ -133,6 +228,11 @@ Open **http://localhost:3000** → **Sign in** → pick any account from the **D
 | Port 3000 already in use | Option A: set `APP_PORT=3001` in `.env`. Option B: `npm run dev -- -p 3001` |
 | After `npm start`, signing in just returns to the sign-in page when opened by IP or another host name over `http://` | Set `COOKIE_SECURE="false"` in `.env` (production builds mark the cookie HTTPS-only; browsers allow that on `http://localhost` only) |
 | Don't run A and B at the same time | Both use port 3000 and the same database |
+| AI assistant: "Asking the agents is switched off" | No connection yet: AI assistant → Settings, choose one and **Test connection** (or `AI_ENABLED` is `"false"`) |
+| AI assistant / Dev Studio: Claude Code "not signed in" | Run `claude` once in a terminal and sign in (manual run). In Docker, put a `claude setup-token` token in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`, then `docker compose up -d` |
+| Dev Studio shows 403 "only answers on localhost" | Open it as http://127.0.0.1:4100 or http://localhost:4100, not by IP or another name |
+| Dev Studio: "main checkout has uncommitted change(s)" on merge | Commit or stash your own changes first, then merge |
+| Dev Studio: build tests fail with a database error | The test database is missing, empty or not in `studio/.env.local`: repeat Dev Studio steps 3–5 |
 
 ### Useful scripts
 
@@ -144,6 +244,8 @@ Open **http://localhost:3000** → **Sign in** → pick any account from the **D
 | `npm run test:api` | 42 **API tests over real HTTP** against the running app: sign-in and lockout, 401/403 for every role, validation errors, overpayment, duplicates, stale grades, fake PDF, late resubmission, published-only marksheet, grade bands. They create their own programme and students, so seeded records aren't needed or changed |
 | `npm run test:e2e` | 5 **browser journeys** in Chromium (Playwright): enrol a student, take a payment, hand in on time and late, grade and publish, staff pages refused to students. First time: `npx playwright install chromium` |
 | `npm run typecheck` / `npm run lint` / `npm run build` | Quality checks |
+| `npm run studio` | Starts Dev Studio on http://127.0.0.1:4100 (first: `npm --prefix studio install`) |
+| `npm --prefix studio test` | 23 Dev Studio guardrail tests (what build agents may edit and run) |
 
 `test:api` and `test:e2e` need the app running (`npm run dev`, or Docker). For another address set `API_BASE_URL` (e.g. `http://localhost:3002`): both suites create their test data through it, and the browser tests use it as their address too. Setting only `E2E_BASE_URL` would send the test data to `localhost:3000`. They add clearly named "API Test …" records; `npm run db:seed` resets the database. **CI** (`.github/workflows/ci.yml`) runs all of it on every push against a fresh database: type check, lint, unit tests, production build, then the API and browser tests against the running build, plus Dev Studio's guardrail tests.
 
@@ -308,6 +410,33 @@ Every mutation goes through these REST routes; the UI uses them too. Errors shar
 | `GET /api/dashboard` | staff | Today page data |
 
 Status codes: 400 validation (incl. `INVALID_TRANSITION`), 401 signed out or wrong password, 403 wrong role or not your record, 429 too many sign-in attempts, 404 not found, 409 conflict (`DUPLICATE`, `STALE`, `OVERDUE_FEES`, `LATE_RESUBMISSION`, `CLOSED`).
+
+---
+
+## AI features: assistant and Dev Studio
+
+Two separate AI tools, with different jobs. Neither is needed to use the registry, and both are off until a Claude (or Codex) connection is set.
+
+### AI assistant (in the app, for staff): look-only
+
+**AI assistant** in the staff menu (`/staff/ai`). Staff ask in plain words, e.g. *"Who is more than 30 days late on fees?"* or *"Which late submissions aren't graded yet?"*, and get an answer from the live registry data.
+
+- **How it works:** a coordinator splits the question and hands parts to four specialist agents (Students, Fees, Assessments, Results). Each can only use **lookup tools** for its own area. Every step is shown on the task page.
+- **It only looks things up (D-162).** No agent has a tool that changes, creates or deletes anything. Asked to withdraw a student, record a payment, publish results, or edit, move or write a file, it says it only looks things up and names the page where staff can do it themselves. This is enforced in code, not only in the instructions: no write tool exists, and the old approval endpoint always returns `403 AI_READ_ONLY`. Tests check that every agent tool is a lookup.
+- **No file, shell or web access:** Claude Code runs with no built-in tools in an empty temp folder; Codex runs with its shell off, in a read-only sandbox, with no network.
+- **Connection** (AI assistant → Settings): an Anthropic API key (stored encrypted), the server computer's **Claude Code** sign-in, or **Codex** (OpenAI). Rate-limited per staff member; `AI_ENABLED="false"` switches it off.
+- **Privacy:** agents see only what a staff account can see, never passwords. The records they look up are sent to the chosen AI service to write the answer.
+
+### Dev Studio (on your machine, for developers)
+
+A separate app in `studio/` (port **4100**, reachable from `127.0.0.1` only, never deployed). You describe a change in plain words, and AI agents build it: **Planner → Coder → Tester → Docs → Review**.
+
+- **Two human gates:** you **approve the plan** before any code is written, and you **merge** after reading the review (checks, summary, diff). Nothing merges on its own, and Studio **never pushes**.
+- **Isolated builds:** each build gets its own git worktree and branch (`studio/<name>`), started from the last commit of `main`, with its own throwaway test database (`STUDIO_TEST_DATABASE_URL`) or none. It never gets the real `DATABASE_URL` or `.env`.
+- **Guardrails in code:** `.devstudio.json` (committed) lists which files agents may edit (`src/**`, `tests/**`, schema, new migrations, docs) and which commands they may run (test, typecheck, lint, build, migrate on the test DB). `.env*`, applied migrations, `.git`, `git push`, network and destructive commands are blocked. Every Claude tool call is checked before it runs. Codex can't be checked beforehand, so every file it changed is checked after each step and anything not allowed is put back. Agents can't edit `.devstudio.json`. Limits per build (working time, cost, fix attempts) pause and ask.
+- **Merge** = squash into `main`, only when the checks pass, "I have read" is ticked and `main` is clean.
+- **Run it:** with Docker it starts with everything else (`docker compose up -d`, set `GIT_USER_NAME`/`GIT_USER_EMAIL` and Claude access in `.env`). Manually: `npm --prefix studio install`, then `npm run studio`. Connection in Dev Studio → Settings: Claude Code sign-in, API key, or OpenAI Codex.
+- **Tests:** `npm --prefix studio test` (23 guardrail tests, also run in CI). More: [`studio/README.md`](studio/README.md), decisions D-089, D-090, D-096, D-148.
 
 ---
 
